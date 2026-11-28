@@ -38,6 +38,12 @@ const router = createRouter({
           component: () => import('@/pages/sales/salesPage.vue'),
           meta: { title: '业务员' },
         },
+        {
+          path: 'coupons',
+          name: 'Coupons',
+          component: () => import('@/pages/coupon/CouponPage.vue'),
+          meta: { title: '优惠券' },
+        },
       ],
     },
     {

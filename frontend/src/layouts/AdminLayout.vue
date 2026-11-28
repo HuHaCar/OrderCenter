@@ -28,6 +28,10 @@
           <ShoppingCartOutlined />
           <span>业务员</span>
         </a-menu-item>
+        <a-menu-item key="/coupons">
+          <GiftOutlined />
+          <span>优惠券</span>
+        </a-menu-item>
         <!-- <a-menu-item key="/dashboard" disabled>
           <AppstoreOutlined />
           <span>数据看板</span>
@@ -103,6 +107,7 @@ import { message } from 'ant-design-vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AppstoreOutlined,
+  GiftOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,

@@ -221,6 +221,7 @@ public class OrderService {
         );
         order.setRemark(trimToNull(request.remark()));
 
+        // 如果订单处于 FORECAST（预测/预报） 状态，且这次编辑改了运输方式或收件国家，就把它降级回 DRAFT（草稿）。前端的运输方式和国家应该是置灰的
         if (order.getStatus() == OrderStatus.FORECAST && logisticsChanged) {
             order.setStatus(OrderStatus.DRAFT);
         }
@@ -232,6 +233,8 @@ public class OrderService {
                     + " → " + saved.getStatus().getLabel();
         orderLogService.record(saved, OrderLogAction.UPDATE, updateDescription);
         orderDetailCacheService.evictAfterCommit(saved.getId());
+        
+        // 把保存后的订单转成响应对象，顺便把物流方式代码翻译成人类可读的 label 一起返回。
         return OrderResponse.from(saved, shippingMethodCatalog.labelOf(saved.getShippingMethod()));
     }
 
