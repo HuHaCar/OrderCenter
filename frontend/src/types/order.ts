@@ -47,6 +47,7 @@ export interface CreateOrderPayload {
   quantity: number
   unitPrice: number
   remark?: string
+  couponId?: number | null
   attachmentIds?: number[]
 }
 
@@ -66,6 +67,7 @@ export interface CreateDraftPayload {
   quantity?: number
   unitPrice?: number
   remark?: string
+  couponId?: number | null
   attachmentIds?: number[]
 }
 
@@ -87,6 +89,7 @@ export interface FileAsset {
 }
 
 export interface OrderDetail extends Order {
+  couponCode: string | null
   updatedAt: string
   attachments: FileAsset[]
 }

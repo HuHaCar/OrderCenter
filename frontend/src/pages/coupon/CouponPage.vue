@@ -47,6 +47,7 @@
               </span>
               <span class="coupon-card__use">立即使用</span>
             </div>
+            <span class="coupon-card__code">编号：{{ coupon.code }}</span>
           </div>
         </div>
       </a-spin>
@@ -300,6 +301,16 @@ watch(
   font-size: 11px;
   font-weight: 700;
   cursor: default;
+}
+
+.coupon-card__code {
+  position: absolute;
+  bottom: 7px;
+  left: 38px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
 }
 
 .coupon-page__footer {

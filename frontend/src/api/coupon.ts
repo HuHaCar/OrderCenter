@@ -7,3 +7,7 @@ export function getCoupons(params: CouponQuery): Promise<PageResult<Coupon>> {
     http.get('/queryCoupons', { params }),
   )
 }
+
+export function getAvailableCoupons(): Promise<Coupon[]> {
+  return unwrap<Coupon[]>(http.get('/availableCoupons'))
+}

@@ -24,6 +24,9 @@ public class Coupon {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, unique = true, length = 20)
+    private String code;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "coupon_type", nullable = false, length = 20)
     private CouponType couponType;
@@ -33,6 +36,9 @@ public class Coupon {
 
     @Column(precision = 4, scale = 2)
     private BigDecimal discount;
+
+    @Column(name = "used_at")
+    private LocalDateTime usedAt;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -46,6 +52,14 @@ public class Coupon {
 
     public Long getId() {
         return id;
+    }
+
+    public String getCode() {
+        return code;
+    }
+
+    public void setCode(String code) {
+        this.code = code;
     }
 
     public CouponType getCouponType() {
@@ -70,6 +84,14 @@ public class Coupon {
 
     public void setDiscount(BigDecimal discount) {
         this.discount = discount;
+    }
+
+    public LocalDateTime getUsedAt() {
+        return usedAt;
+    }
+
+    public void setUsedAt(LocalDateTime usedAt) {
+        this.usedAt = usedAt;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -209,12 +209,25 @@
         </div>
       </a-form-item>
 
+      <a-form-item v-if="!isEdit" label="优惠券" name="couponId">
+        <a-select
+          v-model:value="form.couponId"
+          allow-clear
+          :loading="couponsLoading"
+          :options="couponOptions"
+          placeholder="选择优惠券（可选）"
+        />
+      </a-form-item>
+
       <div class="order-form__summary">
         <div>
           <span>预计金额</span>
           <small>最终金额以后端计算为准</small>
         </div>
-        <strong>¥ {{ formatCurrency(estimatedAmount) }}</strong>
+        <div class="order-form__summary-amount">
+          <strong>¥ {{ formatCurrency(estimatedAmount) }}</strong>
+          <p v-if="couponHint" class="order-form__coupon-hint">{{ couponHint }}</p>
+        </div>
       </div>
     </a-form>
 
@@ -263,6 +276,7 @@ import { downloadFile, uploadFile } from '@/api/file'
 import { COUNTRY_OPTIONS } from '@/constants/countries'
 import { downloadBlob } from '@/utils/download'
 import { formatCurrency } from '@/utils/format'
+import type { Coupon } from '@/types/coupon'
 import type {
   CreateDraftPayload,
   CreateOrderPayload,
@@ -279,6 +293,7 @@ interface OrderFormState {
   quantity: number | null
   unitPrice: number | null
   remark: string
+  couponId?: number
 }
 
 const props = withDefaults(
@@ -290,6 +305,8 @@ const props = withDefaults(
     order?: Order | null
     shippingOptions?: ShippingOption[]
     shippingOptionsLoading?: boolean
+    coupons?: Coupon[]
+    couponsLoading?: boolean
   }>(),
   {
     loading: false,
@@ -298,6 +315,8 @@ const props = withDefaults(
     order: null,
     shippingOptions: () => [],
     shippingOptionsLoading: false,
+    coupons: () => [],
+    couponsLoading: false,
   },
 )
 
@@ -321,6 +340,7 @@ function emptyForm(): OrderFormState {
     quantity: 1,
     unitPrice: null,
     remark: '',
+    couponId: undefined,
   }
 }
 
@@ -418,10 +438,42 @@ const rules: Record<string, Rule[]> = {
   ],
 }
 
-const estimatedAmount = computed(() => {
+const selectedCoupon = computed(() =>
+  props.coupons.find((coupon) => coupon.id === form.couponId),
+)
+
+const couponOptions = computed(() =>
+  props.coupons.map((coupon) => ({
+    value: coupon.id,
+    label: coupon.type === 'CASH'
+      ? `${coupon.code}（现金券 ¥${formatCurrency(coupon.amount)}）`
+      : `${coupon.code}（折扣券 ${coupon.discount}折）`,
+  })),
+)
+
+const subtotal = computed(() => {
   const quantity = Number(form.quantity ?? 0)
   const unitPrice = Number(form.unitPrice ?? 0)
   return quantity > 0 && unitPrice > 0 ? quantity * unitPrice : 0
+})
+
+const estimatedAmount = computed(() => {
+  const coupon = selectedCoupon.value
+  if (!coupon) return subtotal.value
+  if (coupon.type === 'CASH') {
+    return Math.max(0, subtotal.value - Number(coupon.amount ?? 0))
+  }
+  return subtotal.value * Number(coupon.discount ?? 10) / 10
+})
+
+const couponHint = computed(() => {
+  const coupon = selectedCoupon.value
+  if (!coupon) return ''
+  if (coupon.type === 'CASH') {
+    const reduced = Math.min(subtotal.value, Number(coupon.amount ?? 0))
+    return `已减免${formatCurrency(reduced)}元`
+  }
+  return `已打${coupon.discount}折`
 })
 
 function extensionOf(fileName: string) {
@@ -560,6 +612,7 @@ function fillForm(order: Order) {
     quantity: order.quantity ?? null,
     unitPrice: order.unitPrice ?? null,
     remark: order.remark ?? '',
+    couponId: undefined,
   })
   nextTick(() => formRef.value?.clearValidate())
 }
@@ -621,6 +674,7 @@ async function handleOk() {
     quantity: form.quantity,
     unitPrice: form.unitPrice,
     remark: form.remark.trim() || undefined,
+    couponId: form.couponId,
     attachmentIds: attachmentIds.length ? attachmentIds : undefined,
   })
 }
@@ -651,6 +705,7 @@ async function handleSaveDraft() {
     quantity: form.quantity ?? undefined,
     unitPrice: form.unitPrice ?? undefined,
     remark: form.remark.trim() || undefined,
+    couponId: form.couponId,
     attachmentIds: attachmentIds.length ? attachmentIds : undefined,
   })
 }
@@ -695,11 +750,25 @@ function handleCancel() {
   font-size: 11px;
 }
 
+.order-form__summary-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
 .order-form__summary strong {
   color: #162033;
   font-size: 20px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.order-form__coupon-hint {
+  margin: 0;
+  color: #e51c3a;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .order-form__footer {

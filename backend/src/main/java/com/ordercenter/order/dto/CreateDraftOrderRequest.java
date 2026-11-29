@@ -2,6 +2,7 @@ package com.ordercenter.order.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -27,6 +28,9 @@ public record CreateDraftOrderRequest(
         Integer quantity,
         BigDecimal unitPrice,
         String remark,
+
+        @Positive(message = "优惠券ID必须大于 0")
+        Long couponId,
 
         @Size(max = 3, message = "最多上传 3 个附件")
         List<Long> attachmentIds

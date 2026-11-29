@@ -54,6 +54,9 @@
           <a-descriptions-item label="创建人用户 ID">
             {{ detail.createBy ?? '—' }}
           </a-descriptions-item>
+          <a-descriptions-item label="优惠券编号">
+            {{ detail.couponCode || '—' }}
+          </a-descriptions-item>
           <a-descriptions-item label="创建时间">
             {{ formatDateTime(detail.createdAt) }}
           </a-descriptions-item>

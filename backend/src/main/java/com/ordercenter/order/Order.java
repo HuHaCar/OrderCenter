@@ -62,6 +62,9 @@ public class Order {
     @Column(name = "create_by")
     private Long createBy;
 
+    @Column(name = "coupon_id")
+    private Long couponId;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -189,6 +192,14 @@ public class Order {
 
     public void setCreateBy(Long createBy) {
         this.createBy = createBy;
+    }
+
+    public Long getCouponId() {
+        return couponId;
+    }
+
+    public void setCouponId(Long couponId) {
+        this.couponId = couponId;
     }
 
     public LocalDateTime getCreatedAt() {

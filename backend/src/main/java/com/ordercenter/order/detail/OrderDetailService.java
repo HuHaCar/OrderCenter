@@ -1,5 +1,7 @@
 package com.ordercenter.order.detail;
 
+import com.ordercenter.coupon.Coupon;
+import com.ordercenter.coupon.CouponRepository;
 import com.ordercenter.file.FileAsset;
 import com.ordercenter.file.FileAssetRepository;
 import com.ordercenter.file.OrderAttachment;
@@ -29,19 +31,22 @@ public class OrderDetailService {
     private final FileAssetRepository fileAssetRepository;
     private final ShippingMethodCatalog shippingMethodCatalog;
     private final OrderDetailCacheService cacheService;
+    private final CouponRepository couponRepository;
 
     public OrderDetailService(
             OrderRepository orderRepository,
             OrderAttachmentRepository orderAttachmentRepository,
             FileAssetRepository fileAssetRepository,
             ShippingMethodCatalog shippingMethodCatalog,
-            OrderDetailCacheService cacheService
+            OrderDetailCacheService cacheService,
+            CouponRepository couponRepository
     ) {
         this.orderRepository = orderRepository;
         this.orderAttachmentRepository = orderAttachmentRepository;
         this.fileAssetRepository = fileAssetRepository;
         this.shippingMethodCatalog = shippingMethodCatalog;
         this.cacheService = cacheService;
+        this.couponRepository = couponRepository;
     }
 
     public OrderDetailResponse getDetail(Long orderId, Long currentUserId) {
@@ -75,10 +80,19 @@ public class OrderDetailService {
                 .map(FileAssetResponse::from)
                 .toList();
 
+        // 查询订单使用的优惠券编号
+        String couponCode = null;
+        if (order.getCouponId() != null) {
+            couponCode = couponRepository.findById(order.getCouponId())
+                    .map(Coupon::getCode)
+                    .orElse(null);
+        }
+
         // 组装订单详情并回写缓存
         OrderDetailResponse detail = OrderDetailResponse.from(
                 order,
                 shippingMethodCatalog.labelOf(order.getShippingMethod()),
+                couponCode,
                 attachments
         );
         cacheService.put(detail);

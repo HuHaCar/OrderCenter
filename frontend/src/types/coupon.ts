@@ -2,6 +2,7 @@ export type CouponType = 'CASH' | 'DISCOUNT'
 
 export interface Coupon {
   id: number
+  code: string
   type: CouponType
   amount: number | null
   discount: number | null

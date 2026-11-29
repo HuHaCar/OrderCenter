@@ -26,6 +26,7 @@ public record OrderDetailResponse(
         String statusLabel,
         String remark,
         Long createBy,
+        String couponCode,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         List<FileAssetResponse> attachments
@@ -34,6 +35,7 @@ public record OrderDetailResponse(
     public static OrderDetailResponse from(
             Order order,
             String shippingMethodLabel,
+            String couponCode,
             List<FileAssetResponse> attachments
     ) {
         return new OrderDetailResponse(
@@ -52,6 +54,7 @@ public record OrderDetailResponse(
                 order.getStatus().getLabel(),
                 order.getRemark(),
                 order.getCreateBy(),
+                couponCode,
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
                 attachments == null ? List.of() : List.copyOf(attachments)

@@ -2,6 +2,8 @@ package com.ordercenter.order;
 
 import com.ordercenter.auth.AuthPrincipal;
 import com.ordercenter.common.PageResult;
+import com.ordercenter.coupon.CouponService;
+import com.ordercenter.coupon.CouponService.CouponUsage;
 import com.ordercenter.file.OrderAttachmentService;
 import com.ordercenter.order.detail.OrderDetailCacheService;
 import com.ordercenter.order.dto.CreateDraftOrderRequest;
@@ -42,19 +44,22 @@ public class OrderService {
     private final OrderLogService orderLogService;
     private final OrderAttachmentService orderAttachmentService;
     private final OrderDetailCacheService orderDetailCacheService;
+    private final CouponService couponService;
 
     public OrderService(
             OrderRepository orderRepository,
             ShippingMethodCatalog shippingMethodCatalog,
             OrderLogService orderLogService,
             OrderAttachmentService orderAttachmentService,
-            OrderDetailCacheService orderDetailCacheService
+            OrderDetailCacheService orderDetailCacheService,
+            CouponService couponService
     ) {
         this.orderRepository = orderRepository;
         this.shippingMethodCatalog = shippingMethodCatalog;
         this.orderLogService = orderLogService;
         this.orderAttachmentService = orderAttachmentService;
         this.orderDetailCacheService = orderDetailCacheService;
+        this.couponService = couponService;
     }
 
     public PageResult<OrderResponse> page(
@@ -130,11 +135,18 @@ public class OrderService {
         order.setProductName(request.productName().trim());
         order.setQuantity(request.quantity());
         order.setUnitPrice(request.unitPrice());
-        order.setTotalAmount(
-                request.unitPrice()
-                        .multiply(BigDecimal.valueOf(request.quantity()))
-                        .setScale(2, RoundingMode.HALF_UP)
-        );
+
+        // 先计算原价，再占用优惠券并计算实付金额
+        BigDecimal subtotal = request.unitPrice()
+                .multiply(BigDecimal.valueOf(request.quantity()))
+                .setScale(2, RoundingMode.HALF_UP);
+        CouponUsage couponUsage = couponService.consume(request.couponId(), subtotal);
+        if (couponUsage != null) {
+            order.setCouponId(couponUsage.coupon().getId());
+            order.setTotalAmount(couponUsage.payableAmount());
+        } else {
+            order.setTotalAmount(subtotal);
+        }
         order.setStatus(OrderStatus.FORECAST);
         order.setRemark(StringUtils.hasText(request.remark()) ? request.remark().trim() : null);
         order.setCreateBy(currentUserId());
@@ -168,12 +180,21 @@ public class OrderService {
         order.setUnitPrice(request.unitPrice());
         order.setRemark(trimToNull(request.remark()));
         order.setCreateBy(currentUserId());
+
+        BigDecimal subtotal = null;
         if (request.quantity() != null && request.unitPrice() != null) {
-            order.setTotalAmount(
-                    request.unitPrice()
-                            .multiply(BigDecimal.valueOf(request.quantity()))
-                            .setScale(2, RoundingMode.HALF_UP)
-            );
+            subtotal = request.unitPrice()
+                    .multiply(BigDecimal.valueOf(request.quantity()))
+                    .setScale(2, RoundingMode.HALF_UP);
+        }
+
+        // 草稿如果选了优惠券，必须已经有金额可供计算
+        CouponUsage couponUsage = couponService.consume(request.couponId(), subtotal);
+        if (couponUsage != null) {
+            order.setCouponId(couponUsage.coupon().getId());
+            order.setTotalAmount(couponUsage.payableAmount());
+        } else if (subtotal != null) {
+            order.setTotalAmount(subtotal);
         }
         order.setStatus(OrderStatus.DRAFT);
 
@@ -265,6 +286,7 @@ public class OrderService {
      */
     @Transactional
     public int deleteOrders(List<Long> ids) {
+        // 去重并查询订单
         List<Long> distinctIds = ids.stream().distinct().toList();
         List<Order> orders = orderRepository.findAllById(distinctIds);
 
@@ -278,6 +300,14 @@ public class OrderService {
 
         for (Order order : orders) {
             OrderStatus beforeStatus = order.getStatus();
+
+            if (order.getCouponId() != null) {
+                // 删除订单时释放优惠券，草稿和已预报订单都适用
+                couponService.release(order.getCouponId());
+                // 解除订单与优惠券的关联
+                order.setCouponId(null);
+            }
+            // 软删除
             order.setStatus(OrderStatus.DELETED);
             orderRepository.save(order);
             orderLogService.record(order, OrderLogAction.DELETE,

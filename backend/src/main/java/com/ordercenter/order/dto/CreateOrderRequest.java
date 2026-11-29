@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -50,6 +51,9 @@ public record CreateOrderRequest(
 
         @Size(max = 255, message = "备注不能超过 255 个字符")
         String remark,
+
+        @Positive(message = "优惠券ID必须大于 0")
+        Long couponId,
 
         @Size(max = 3, message = "最多上传 3 个附件")
         List<Long> attachmentIds

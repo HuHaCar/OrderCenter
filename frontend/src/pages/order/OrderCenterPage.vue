@@ -93,6 +93,8 @@
     :shipping-options="shippingOptions"
     :shipping-options-loading="shippingOptionsLoading"
     :draft-loading="draftSaving"
+    :coupons="coupons"
+    :coupons-loading="couponsLoading"
     @update:open="createModal.close"
     @submit="handleCreateOrder"
     @save-draft="handleSaveDraft"
@@ -197,12 +199,14 @@ import BaseModal from '@/components/ui/BaseModal.vue'
 import OrderFormModal from '@/components/business/OrderFormModal.vue'
 import OrderDetailModal from '@/components/business/OrderDetailModal.vue'
 import OrderLogModal from '@/components/business/OrderLogModal.vue'
+import { getAvailableCoupons } from '@/api/coupon'
 import { createDraftOrder, createOrder, deleteOrders, exportOrders, forecastOrder, getOrderDetail, getOrderList, getOrderLogs, getShippingOptions, updateOrder } from '@/api/order'
 import { getCountryName } from '@/constants/countries'
 import { ORDER_STATUS_META, ORDER_STATUS_OPTIONS } from '@/constants/order'
 import { useModal } from '@/composables/useModal'
 import { useOrderStore } from '@/stores/order'
 import type { BaseTableColumn, TableFetchParams, TableResult } from '@/types/table'
+import type { Coupon } from '@/types/coupon'
 import type { CreateDraftPayload, CreateOrderPayload, Order, OrderQuery, PageResult, ShippingOption } from '@/types/order'
 import { downloadBlob } from '@/utils/download'
 import { formatCurrency, formatDateTime } from '@/utils/format'
@@ -217,6 +221,8 @@ const editModal = useModal<Order>()
 const editingOrder = editModal.data
 const shippingOptions = ref<ShippingOption[]>([])
 const shippingOptionsLoading = ref(false)
+const coupons = ref<Coupon[]>([])
+const couponsLoading = ref(false)
 const draftSaving = ref(false)
 const forecastConfirm = useModal<Order>()
 const forecastTarget = forecastConfirm.data
@@ -240,6 +246,7 @@ const logOrder = logModal.data
 const detailModal = useModal<Order>()
 const detailOrder = detailModal.data
 let shippingOptionsLoaded = false
+let couponsLoaded = false
 const isSearching = computed(
   () => orderStore.loading && orderStore.loadingAction === 'search',
 )
@@ -391,6 +398,21 @@ function openCreateModal() {
   draftSaving.value = false
   createModal.open()
   void ensureShippingOptions()
+  void ensureCoupons()
+}
+
+async function ensureCoupons() {
+  if (couponsLoaded || couponsLoading.value) return
+
+  couponsLoading.value = true
+  try {
+    coupons.value = await getAvailableCoupons()
+    couponsLoaded = true
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '优惠券加载失败')
+  } finally {
+    couponsLoading.value = false
+  }
 }
 
 async function ensureShippingOptions() {
@@ -415,6 +437,7 @@ async function handleCreateOrder(payload: CreateOrderPayload) {
     createModal.setLoading(false)
     createModal.close()
     message.success(`订单 ${created.orderNo} 创建成功`)
+    couponsLoaded = false
     orderStore.search()
   } catch (error) {
     createModal.setLoading(false)
@@ -431,6 +454,7 @@ async function handleSaveDraft(payload: CreateDraftPayload) {
     draftSaving.value = false
     createModal.close()
     message.success(`草稿 ${draft.orderNo} 已保存`)
+    couponsLoaded = false
     orderStore.search()
   } catch (error) {
     draftSaving.value = false
@@ -547,6 +571,8 @@ async function handleConfirmDelete() {
     deleteConfirm.setLoading(false)
     deleteConfirm.close()
     selectedOrders.value = []
+    // 删除订单可能释放优惠券，下次打开新建弹窗时重新拉取可用券
+    couponsLoaded = false
     message.success(`已删除 ${deleted} 个订单`)
     orderStore.refresh()
   } catch (error) {

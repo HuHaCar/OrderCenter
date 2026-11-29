@@ -22,6 +22,12 @@ public class CouponController {
         this.couponService = couponService;
     }
 
+    @Operation(summary = "查询可用优惠券")
+    @GetMapping("/availableCoupons")
+    public ApiResponse<java.util.List<CouponResponse>> available() {
+        return ApiResponse.ok(couponService.available());
+    }
+
     @Operation(summary = "分页查询优惠券")
     @GetMapping("/queryCoupons")
     public ApiResponse<PageResult<CouponResponse>> page(
