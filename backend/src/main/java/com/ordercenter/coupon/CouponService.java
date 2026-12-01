@@ -31,9 +31,10 @@ public class CouponService {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
 
-        // 优惠券列表只展示未使用的券
-        Page<Coupon> result = couponRepository.findByCouponTypeAndUsedAtIsNull(
+        // 只有可用状态的券才会出现在优惠券列表
+        Page<Coupon> result = couponRepository.findByCouponTypeAndStatus(
                 couponType,
+                CouponStatus.AVAILABLE,
                 PageRequest.of(
                         safePage - 1,
                         safeSize,
@@ -54,15 +55,18 @@ public class CouponService {
     }
 
     public List<CouponResponse> available() {
-        // 新建订单下拉框只加载未使用的券
-        return couponRepository.findByUsedAtIsNullOrderByIdAsc()
+        // 新建订单下拉框只加载可用状态的券
+        return couponRepository.findByStatusOrderByIdAsc(CouponStatus.AVAILABLE)
                 .stream()
                 .map(CouponResponse::from)
                 .toList();
     }
 
-    @Transactional
-    public CouponUsage consume(Long couponId, BigDecimal subtotal) {
+    /**
+     * 下单前先校验券状态并计算实付金额，不修改数据库。
+     * 真正占用券由 {@link #reserve(Long, Long)} 在订单已保存后执行。
+     */
+    public CouponUsage preview(Long couponId, BigDecimal subtotal) {
         if (couponId == null) {
             return null;
         }
@@ -72,41 +76,77 @@ public class CouponService {
 
         Coupon coupon = couponRepository.findById(couponId)
                 .orElseThrow(() -> new IllegalArgumentException("优惠券不存在"));
-        if (coupon.getUsedAt() != null) {
+        if (coupon.getStatus() != CouponStatus.AVAILABLE) {
             throw new IllegalArgumentException("优惠券已被使用");
         }
 
-        // 原子占用优惠券，防止并发订单重复使用
-        int updated = couponRepository.markUsed(couponId, LocalDateTime.now());
+        return new CouponUsage(coupon, calculatePayable(coupon, subtotal));
+    }
+
+    /**
+     * 订单落库后原子预占优惠券，保证并发下单不会使用同一张券。
+     */
+    @Transactional
+    public void reserve(Long couponId, Long orderId) {
+        if (couponId == null || orderId == null) {
+            return;
+        }
+        int updated = couponRepository.reserve(
+                couponId,
+                orderId,
+                LocalDateTime.now(),
+                CouponStatus.AVAILABLE,
+                CouponStatus.RESERVED
+        );
         if (updated == 0) {
-            throw new IllegalArgumentException("优惠券已被使用");
+            throw new IllegalArgumentException("优惠券已被其他订单使用");
         }
+    }
 
-        BigDecimal payable;
+    /**
+     * MQ 消费者确认订单创建事件后，将预占状态改为最终使用。
+     */
+    @Transactional
+    public void confirmUsed(Long couponId, Long orderId) {
+        if (couponId == null || orderId == null) {
+            return;
+        }
+        couponRepository.confirmUsed(
+                couponId,
+                orderId,
+                LocalDateTime.now(),
+                CouponStatus.RESERVED,
+                CouponStatus.USED
+        );
+    }
+
+    /**
+     * 删除订单时释放该订单占用的优惠券。
+     * 同时供订单事务和 MQ 消费者调用，重复调用是幂等的。
+     */
+    @Transactional
+    public void release(Long couponId, Long orderId) {
+        if (couponId == null || orderId == null) {
+            return;
+        }
+        couponRepository.release(couponId, orderId, CouponStatus.AVAILABLE);
+    }
+
+    private static BigDecimal calculatePayable(Coupon coupon, BigDecimal subtotal) {
         if (coupon.getCouponType() == CouponType.CASH) {
             if (coupon.getAmount() == null) {
                 throw new IllegalArgumentException("现金券金额配置不正确");
             }
-            payable = subtotal.subtract(coupon.getAmount())
+            return subtotal.subtract(coupon.getAmount())
                     .max(BigDecimal.ZERO)
                     .setScale(2, RoundingMode.HALF_UP);
-        } else {
-            if (coupon.getDiscount() == null) {
-                throw new IllegalArgumentException("折扣券折扣配置不正确");
-            }
-            payable = subtotal
-                    .multiply(coupon.getDiscount())
-                    .divide(BigDecimal.TEN, 2, RoundingMode.HALF_UP);
         }
 
-        return new CouponUsage(coupon, payable);
-    }
-
-    @Transactional
-    public void release(Long couponId) {
-        if (couponId != null) {
-            couponRepository.release(couponId);
+        if (coupon.getDiscount() == null) {
+            throw new IllegalArgumentException("折扣券折扣配置不正确");
         }
+        return subtotal.multiply(coupon.getDiscount())
+                .divide(BigDecimal.TEN, 2, RoundingMode.HALF_UP);
     }
 
     public record CouponUsage(Coupon coupon, BigDecimal payableAmount) {

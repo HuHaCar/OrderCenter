@@ -12,40 +12,75 @@ import java.util.List;
 
 public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
-    Page<Coupon> findByCouponTypeAndUsedAtIsNull(CouponType couponType, Pageable pageable);
+    Page<Coupon> findByCouponTypeAndStatus(
+            CouponType couponType,
+            CouponStatus status,
+            Pageable pageable
+    );
 
-    List<Coupon> findByUsedAtIsNullOrderByIdAsc();
+    List<Coupon> findByStatusOrderByIdAsc(CouponStatus status);
 
     /**
-     * 原子占用优惠券，防止两个订单并发使用同一张券。
-     * 返回 0 表示优惠券已经被其他订单使用。
+     * 原子预占优惠券，防止两个订单并发使用同一张券。
+     * 返回 0 表示优惠券已经被预占或使用。
      */
     @Modifying
     @Query("""
             update Coupon c
-               set c.usedAt = :usedAt
+               set c.status = :reserved,
+                   c.reservedOrderId = :orderId,
+                   c.reservedAt = :reservedAt
              where c.id = :id
-               and c.usedAt is null
+               and c.status = :available
             """)
-    int markUsed(
+    int reserve(
             @Param("id") Long id,
-            @Param("usedAt") LocalDateTime usedAt
+            @Param("orderId") Long orderId,
+            @Param("reservedAt") LocalDateTime reservedAt,
+            @Param("available") CouponStatus available,
+            @Param("reserved") CouponStatus reserved
     );
 
     /**
-     * 释放优惠券，重新变为可用。
-     * 实际执行 SQL：
-        UPDATE coupons
-        SET used_at = NULL
-        WHERE id = ?
-        AND used_at IS NOT NULL;
+     * 消费 ORDER_CREATED 后，将预占状态确认为最终使用。
      */
     @Modifying
     @Query("""
             update Coupon c
-               set c.usedAt = null
+               set c.status = :used,
+                   c.usedOrderId = :orderId,
+                   c.usedAt = :usedAt,
+                   c.reservedOrderId = null,
+                   c.reservedAt = null
              where c.id = :id
-               and c.usedAt is not null
+               and c.status = :reserved
+               and c.reservedOrderId = :orderId
             """)
-    int release(@Param("id") Long id);
+    int confirmUsed(
+            @Param("id") Long id,
+            @Param("orderId") Long orderId,
+            @Param("usedAt") LocalDateTime usedAt,
+            @Param("reserved") CouponStatus reserved,
+            @Param("used") CouponStatus used
+    );
+
+    /**
+     * 仅释放当前订单占用的优惠券，避免过期消息误释放其他订单的券。
+     */
+    @Modifying
+    @Query("""
+            update Coupon c
+               set c.status = :available,
+                   c.reservedOrderId = null,
+                   c.usedOrderId = null,
+                   c.reservedAt = null,
+                   c.usedAt = null
+             where c.id = :id
+               and (c.reservedOrderId = :orderId or c.usedOrderId = :orderId)
+            """)
+    int release(
+            @Param("id") Long id,
+            @Param("orderId") Long orderId,
+            @Param("available") CouponStatus available
+    );
 }

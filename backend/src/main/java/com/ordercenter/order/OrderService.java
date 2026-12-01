@@ -5,6 +5,7 @@ import com.ordercenter.common.PageResult;
 import com.ordercenter.coupon.CouponService;
 import com.ordercenter.coupon.CouponService.CouponUsage;
 import com.ordercenter.file.OrderAttachmentService;
+import com.ordercenter.messaging.OutboxService;
 import com.ordercenter.order.detail.OrderDetailCacheService;
 import com.ordercenter.order.dto.CreateDraftOrderRequest;
 import com.ordercenter.order.dto.CreateOrderRequest;
@@ -45,6 +46,7 @@ public class OrderService {
     private final OrderAttachmentService orderAttachmentService;
     private final OrderDetailCacheService orderDetailCacheService;
     private final CouponService couponService;
+    private final OutboxService outboxService;
 
     public OrderService(
             OrderRepository orderRepository,
@@ -52,7 +54,8 @@ public class OrderService {
             OrderLogService orderLogService,
             OrderAttachmentService orderAttachmentService,
             OrderDetailCacheService orderDetailCacheService,
-            CouponService couponService
+            CouponService couponService,
+            OutboxService outboxService
     ) {
         this.orderRepository = orderRepository;
         this.shippingMethodCatalog = shippingMethodCatalog;
@@ -60,6 +63,7 @@ public class OrderService {
         this.orderAttachmentService = orderAttachmentService;
         this.orderDetailCacheService = orderDetailCacheService;
         this.couponService = couponService;
+        this.outboxService = outboxService;
     }
 
     public PageResult<OrderResponse> page(
@@ -136,11 +140,12 @@ public class OrderService {
         order.setQuantity(request.quantity());
         order.setUnitPrice(request.unitPrice());
 
-        // 先计算原价，再占用优惠券并计算实付金额
+        // 先计算原价并预览优惠券，订单保存后再做原子预占
         BigDecimal subtotal = request.unitPrice()
                 .multiply(BigDecimal.valueOf(request.quantity()))
                 .setScale(2, RoundingMode.HALF_UP);
-        CouponUsage couponUsage = couponService.consume(request.couponId(), subtotal);
+        // 如果不用 preview，订单在 save() 时根本不知道该写多少金额，也不知道该关联哪张券。        
+        CouponUsage couponUsage = couponService.preview(request.couponId(), subtotal);
         if (couponUsage != null) {
             order.setCouponId(couponUsage.coupon().getId());
             order.setTotalAmount(couponUsage.payableAmount());
@@ -152,11 +157,17 @@ public class OrderService {
         order.setCreateBy(currentUserId());
 
         Order saved = orderRepository.save(order);
+        if (couponUsage != null) {
+            // 预占优惠券。预占成功才会提交订单；预占失败会回滚整个订单事务
+            couponService.reserve(couponUsage.coupon().getId(), saved.getId());
+        }
         orderAttachmentService.attachToOrder(
                 saved.getId(),
                 request.attachmentIds(),
                 currentUserId()
         );
+        // 同一事务写入事件，提交后由 Outbox 发布器发送 MQ
+        outboxService.recordOrderCreated(saved);
         orderLogService.record(saved, OrderLogAction.CREATE,
                 "创建订单，状态：" + saved.getStatus().getLabel());
         return OrderResponse.from(saved, shippingMethodCatalog.labelOf(saved.getShippingMethod()));
@@ -189,7 +200,7 @@ public class OrderService {
         }
 
         // 草稿如果选了优惠券，必须已经有金额可供计算
-        CouponUsage couponUsage = couponService.consume(request.couponId(), subtotal);
+        CouponUsage couponUsage = couponService.preview(request.couponId(), subtotal);
         if (couponUsage != null) {
             order.setCouponId(couponUsage.coupon().getId());
             order.setTotalAmount(couponUsage.payableAmount());
@@ -199,11 +210,15 @@ public class OrderService {
         order.setStatus(OrderStatus.DRAFT);
 
         Order saved = orderRepository.save(order);
+        if (couponUsage != null) {
+            couponService.reserve(couponUsage.coupon().getId(), saved.getId());
+        }
         orderAttachmentService.attachToOrder(
                 saved.getId(),
                 request.attachmentIds(),
                 currentUserId()
         );
+        outboxService.recordOrderCreated(saved);
         orderLogService.record(saved, OrderLogAction.DRAFT, "保存草稿");
         return OrderResponse.from(saved, shippingMethodCatalog.labelOf(saved.getShippingMethod()));
     }
@@ -300,16 +315,18 @@ public class OrderService {
 
         for (Order order : orders) {
             OrderStatus beforeStatus = order.getStatus();
+            Long couponId = order.getCouponId();
 
-            if (order.getCouponId() != null) {
-                // 删除订单时释放优惠券，草稿和已预报订单都适用
-                couponService.release(order.getCouponId());
+            if (couponId != null) {
+                // 强一致优先：删除事务内先释放，MQ 消费者再幂等确认
+                couponService.release(couponId, order.getId());
                 // 解除订单与优惠券的关联
                 order.setCouponId(null);
             }
             // 软删除
             order.setStatus(OrderStatus.DELETED);
             orderRepository.save(order);
+            outboxService.recordOrderDeleted(order.getId(), order.getOrderNo(), couponId);
             orderLogService.record(order, OrderLogAction.DELETE,
                     "删除订单，状态：" + beforeStatus.getLabel()
                         + " → " + OrderStatus.DELETED.getLabel());

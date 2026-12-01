@@ -31,6 +31,19 @@ public class Coupon {
     @Column(name = "coupon_type", nullable = false, length = 20)
     private CouponType couponType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private CouponStatus status = CouponStatus.AVAILABLE;
+
+    @Column(name = "reserved_order_id")
+    private Long reservedOrderId;
+
+    @Column(name = "used_order_id")
+    private Long usedOrderId;
+
+    @Column(name = "reserved_at")
+    private LocalDateTime reservedAt;
+
     @Column(precision = 10, scale = 2)
     private BigDecimal amount;
 
@@ -68,6 +81,38 @@ public class Coupon {
 
     public void setCouponType(CouponType couponType) {
         this.couponType = couponType;
+    }
+
+    public CouponStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(CouponStatus status) {
+        this.status = status;
+    }
+
+    public Long getReservedOrderId() {
+        return reservedOrderId;
+    }
+
+    public void setReservedOrderId(Long reservedOrderId) {
+        this.reservedOrderId = reservedOrderId;
+    }
+
+    public Long getUsedOrderId() {
+        return usedOrderId;
+    }
+
+    public void setUsedOrderId(Long usedOrderId) {
+        this.usedOrderId = usedOrderId;
+    }
+
+    public LocalDateTime getReservedAt() {
+        return reservedAt;
+    }
+
+    public void setReservedAt(LocalDateTime reservedAt) {
+        this.reservedAt = reservedAt;
     }
 
     public BigDecimal getAmount() {

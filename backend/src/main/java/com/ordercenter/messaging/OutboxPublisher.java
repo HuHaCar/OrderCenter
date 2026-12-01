@@ -1,0 +1,88 @@
+package com.ordercenter.messaging;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 扫描 Outbox 并发布到 RabbitMQ。
+ * 发送成功后标记 PUBLISHED；发送失败保留 PENDING 等待重试。
+ */
+@Component
+public class OutboxPublisher {
+
+    private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
+    private static final int MAX_RETRY = 5;
+
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
+    private final RabbitTemplate rabbitTemplate;
+
+    public OutboxPublisher(
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper,
+            RabbitTemplate rabbitTemplate
+    ) {
+        this.outboxEventRepository = outboxEventRepository;
+        this.objectMapper = objectMapper;
+        this.rabbitTemplate = rabbitTemplate;
+    }
+    // Scheduled是 Spring 框架提供的一个注解，用来把一个普通方法标记为“定时任务”，让 Spring 容器按照你设定的时间规则自动、周期性地调用它。
+    @Scheduled(
+            fixedDelayString = "${app.outbox.publish-interval-ms:1000}",
+            initialDelayString = "2000"
+    )
+    public void publishPendingEvents() {
+        List<OutboxEvent> events =
+                outboxEventRepository.findTop50ByStatusOrderByIdAsc("PENDING");
+
+        for (OutboxEvent event : events) {
+            if (event.getNextRetryAt() != null
+                    && event.getNextRetryAt().isAfter(LocalDateTime.now())) {
+                continue;
+            }
+            publish(event);
+        }
+    }
+
+    private void publish(OutboxEvent event) {
+        try {
+            OrderEventMessage message = objectMapper.readValue(
+                    event.getPayload(),
+                    OrderEventMessage.class
+            );
+            rabbitTemplate.convertAndSend(
+                    RabbitConfig.ORDER_EXCHANGE,
+                    routingKey(event.getEventType()),
+                    message
+            );
+            event.setStatus("PUBLISHED");
+            event.setPublishedAt(LocalDateTime.now());
+            outboxEventRepository.save(event);
+        } catch (Exception exception) {
+            int retryCount = event.getRetryCount() + 1;
+            event.setRetryCount(retryCount);
+            event.setNextRetryAt(LocalDateTime.now().plusSeconds(Math.min(60, retryCount * 2L)));
+            if (retryCount >= MAX_RETRY) {
+                event.setStatus("FAILED");
+            }
+            outboxEventRepository.save(event);
+            log.warn("Outbox 事件发布失败，eventId={}, retry={}",
+                    event.getEventId(), retryCount, exception);
+        }
+    }
+
+    private static String routingKey(String eventType) {
+        return switch (eventType) {
+            case OutboxService.EVENT_ORDER_CREATED -> RabbitConfig.ORDER_CREATED_ROUTING_KEY;
+            case OutboxService.EVENT_ORDER_DELETED -> RabbitConfig.ORDER_DELETED_ROUTING_KEY;
+            default -> "order.unknown";
+        };
+    }
+}
