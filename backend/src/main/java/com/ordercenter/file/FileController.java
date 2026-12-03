@@ -5,6 +5,8 @@ import com.ordercenter.common.ApiResponse;
 import com.ordercenter.file.dto.FileAssetResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
@@ -30,9 +32,14 @@ import java.nio.file.Path;
 public class FileController {
 
     private final FileStorageService fileStorageService;
+    private final MessageSource messageSource;
 
-    public FileController(FileStorageService fileStorageService) {
+    public FileController(
+            FileStorageService fileStorageService,
+            MessageSource messageSource
+    ) {
         this.fileStorageService = fileStorageService;
+        this.messageSource = messageSource;
     }
 
     @Operation(summary = "上传文件")
@@ -56,7 +63,14 @@ public class FileController {
     ) {
         FileAsset asset = fileStorageService.requireReadable(fileId, principal);
         if (!fileStorageService.isImage(asset)) {
-            throw new IllegalArgumentException("该文件不支持预览");
+            // 按请求头 Accept-Language 返回对应语言的提示
+            throw new IllegalArgumentException(
+                    messageSource.getMessage(
+                            "file.preview.unsupported",
+                            null,
+                            LocaleContextHolder.getLocale()
+                    )
+            );
         }
         return fileResponse(asset, true);
     }
