@@ -205,7 +205,7 @@
           </a-upload>
         </div>
         <div class="order-form__attachment-hint">
-          选填，支持图片、Word、Excel、压缩包；单个文件不超过 200MB，最多 3 个。
+          选填，支持图片、Word、Excel、压缩包；单个文件不超过 200MB，超过 10MB 自动分片上传，最多 3 个。
         </div>
       </a-form-item>
 

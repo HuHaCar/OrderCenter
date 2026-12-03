@@ -62,6 +62,10 @@ app:
     upload-dir: ${FILE_UPLOAD_DIR:../uploads}
     max-file-size: 200MB
     max-attachments: 3
+    # 大文件分片上传参数
+    chunk-size: 1MB
+    chunk-upload-threshold: 10MB
+    upload-session-ttl: 48h
 
 springdoc:
   swagger-ui:

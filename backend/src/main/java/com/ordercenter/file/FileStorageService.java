@@ -10,8 +10,10 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLConnection;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -117,6 +119,94 @@ public class FileStorageService {
             throw new IllegalStateException("文件保存失败", exception);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("文件哈希初始化失败", exception);
+        }
+    }
+
+    public Path rootPath() {
+        return root;
+    }
+
+    /**
+     * 分片上传初始化时复用同样的文件名和扩展名校验。
+     */
+    public String validateAndSanitizeName(String originalName) {
+        String sanitized = sanitizeOriginalName(originalName);
+        if (!ALLOWED_EXTENSIONS.contains(extensionOf(sanitized))) {
+            throw new IllegalArgumentException("不支持的文件类型");
+        }
+        return sanitized;
+    }
+
+    public String normalizeContentType(String contentType, String originalName) {
+        String value = contentType;
+        if (!StringUtils.hasText(value)) {
+            value = URLConnection.guessContentTypeFromName(originalName);
+        }
+        if (!StringUtils.hasText(value)) {
+            value = "application/octet-stream";
+        }
+        return value.length() > 100 ? value.substring(0, 100) : value;
+    }
+
+    /**
+     * 合并后的文件已经在临时目录，移动到最终存储目录并写元数据。
+     */
+    @Transactional
+    public FileAsset storeAssembled(
+            Path assembledFile,
+            String originalName,
+            String contentType,
+            long fileSize,
+            String sha256,
+            Long uploadedBy
+    ) {
+        if (fileSize <= 0 || !Files.exists(assembledFile)) {
+            throw new IllegalArgumentException("合并文件不能为空");
+        }
+        if (fileSize > properties.getMaxFileSize().toBytes()) {
+            throw new IllegalArgumentException(
+                    "文件大小不能超过 " + properties.getMaxFileSize().toMegabytes() + "MB"
+            );
+        }
+
+        String safeName = validateAndSanitizeName(originalName);
+        String extension = extensionOf(safeName);
+        String datePath = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+                .toString()
+                .replace("-", "/");
+        String storedName = UUID.randomUUID() + "." + extension;
+        String storageKey = datePath + "/" + storedName;
+        Path target = resolveStoragePath(storageKey);
+
+        try {
+            Files.createDirectories(target.getParent());
+            try {
+                Files.move(assembledFile, target, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException exception) {
+                Files.move(assembledFile, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            FileAsset asset = new FileAsset();
+            asset.setOriginalName(safeName);
+            asset.setStorageKey(storageKey);
+            asset.setContentType(normalizeContentType(contentType, safeName));
+            asset.setFileSize(fileSize);
+            asset.setSha256(sha256);
+            asset.setUploadedBy(uploadedBy);
+
+            try {
+                return fileAssetRepository.save(asset);
+            } catch (RuntimeException exception) {
+                Files.deleteIfExists(target);
+                throw exception;
+            }
+        } catch (IOException exception) {
+            try {
+                Files.deleteIfExists(target);
+            } catch (IOException ignored) {
+                // 保留原始异常
+            }
+            throw new IllegalStateException("合并文件保存失败", exception);
         }
     }
 
