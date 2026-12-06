@@ -1,4 +1,5 @@
 import type { CreateDraftPayload, CreateOrderPayload, Order, OrderDetail, OrderLog, OrderQuery, PageResult, ShippingOption } from '@/types/order'
+import { readShippingOptionsCache, writeShippingOptionsCache } from '@/offline/shippingOptionsCache'
 import http, { unwrap } from './http'
 
 /**
@@ -71,8 +72,22 @@ export function getOrderLogs(orderId: number): Promise<OrderLog[]> {
   return unwrap<OrderLog[]>(http.post('/queryOrderLogs', { orderId }))
 }
 
-export function getShippingOptions(): Promise<ShippingOption[]> {
-  return unwrap<ShippingOption[]>(http.get('/shippingOptions'))
+export async function getShippingOptions(): Promise<ShippingOption[]> {
+  const cached = readShippingOptionsCache()
+
+  try {
+    const options = await unwrap<ShippingOption[]>(
+      http.get('/shippingOptions'),
+    )
+    writeShippingOptionsCache(options)
+    return options
+  } catch (error) {
+    // 运输方式是基础字典，接口不可用时允许使用最近一次成功结果
+    if (cached) {
+      return cached
+    }
+    throw error
+  }
 }
 
 export function getHealth(): Promise<Record<string, unknown>> {
