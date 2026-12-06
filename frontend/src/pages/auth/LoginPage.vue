@@ -55,9 +55,9 @@
         </a-button>
       </a-form>
 
-      <div class="login-card__hint">
+      <!-- <div class="login-card__hint">
         默认账号：admin / admin123
-      </div>
+      </div> -->
     </a-card>
   </div>
 </template>
@@ -68,6 +68,7 @@ import { message } from 'ant-design-vue'
 import { LockOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { encryptPassword } from '@/utils/password'
 
 const route = useRoute()
 const router = useRouter()
@@ -97,9 +98,10 @@ async function handleSubmit() {
 
   loading.value = true
   try {
+    const encryptedPassword = await encryptPassword(form.password)
     await authStore.login({
       username: form.username.trim(),
-      password: form.password,
+      encryptedPassword,
     })
     message.success(`欢迎回来，${authStore.displayName}`)
     await router.replace(safeRedirect(route.query.redirect))

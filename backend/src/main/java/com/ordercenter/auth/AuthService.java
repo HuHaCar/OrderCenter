@@ -34,6 +34,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthProperties properties;
+    private final PasswordEncryptionService passwordEncryptionService;
 
     public AuthService(
             AppUserRepository userRepository,
@@ -41,7 +42,8 @@ public class AuthService {
             AuthRefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            AuthProperties properties
+            AuthProperties properties,
+            PasswordEncryptionService passwordEncryptionService
     ) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
@@ -49,6 +51,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.properties = properties;
+        this.passwordEncryptionService = passwordEncryptionService;
     }
 
     @Transactional
@@ -61,8 +64,9 @@ public class AuthService {
         AppUser user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new BadCredentialsException("用户名或密码错误"));
 
+        String rawPassword = resolvePassword(request);
         if (!user.isEnabled()
-                || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+                || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             throw new BadCredentialsException("用户名或密码错误");
         }
 
@@ -182,6 +186,20 @@ public class AuthService {
         }
 
         sessionIds.forEach(id -> revokeSession(id, now));
+    }
+
+    private String resolvePassword(LoginRequest request) {
+        if (StringUtils.hasText(request.encryptedPassword())) {
+            try {
+                return passwordEncryptionService.decrypt(request.encryptedPassword());
+            } catch (IllegalArgumentException exception) {
+                throw new BadCredentialsException("用户名或密码错误", exception);
+            }
+        }
+        if (!StringUtils.hasText(request.password())) {
+            throw new BadCredentialsException("请输入密码");
+        }
+        return request.password();
     }
 
     private String issueRefreshToken(Long sessionId, LocalDateTime expiresAt) {

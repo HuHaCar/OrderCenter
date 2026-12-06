@@ -7,7 +7,7 @@ export interface AuthUser {
 
 export interface LoginPayload {
   username: string
-  password: string
+  encryptedPassword: string
 }
 
 export interface AuthTokenResult {

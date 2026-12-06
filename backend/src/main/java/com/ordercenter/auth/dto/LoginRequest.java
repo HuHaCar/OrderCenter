@@ -9,8 +9,13 @@ public record LoginRequest(
         @Size(max = 50, message = "账号长度不能超过 50 个字符")
         String username,
 
-        @NotBlank(message = "请输入密码")
+        /**
+         * 兼容旧的明文登录请求；新前端优先使用 encryptedPassword。
+         */
         @Size(max = 100, message = "密码长度不能超过 100 个字符")
-        String password
+        String password,
+
+        @Size(max = 4096, message = "加密密码长度不能超过 4096 个字符")
+        String encryptedPassword
 ) {
 }

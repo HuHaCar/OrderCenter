@@ -3,6 +3,7 @@ package com.ordercenter.auth;
 import com.ordercenter.auth.dto.AuthTokenResponse;
 import com.ordercenter.auth.dto.AuthUserResponse;
 import com.ordercenter.auth.dto.LoginRequest;
+import com.ordercenter.auth.dto.PublicKeyResponse;
 import com.ordercenter.common.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,10 +34,27 @@ public class AuthController {
 
     private final AuthService authService;
     private final AuthProperties properties;
+    private final PasswordEncryptionService passwordEncryptionService;
 
-    public AuthController(AuthService authService, AuthProperties properties) {
+    public AuthController(
+            AuthService authService,
+            AuthProperties properties,
+            PasswordEncryptionService passwordEncryptionService
+    ) {
         this.authService = authService;
         this.properties = properties;
+        this.passwordEncryptionService = passwordEncryptionService;
+    }
+
+    @Operation(summary = "获取登录密码加密公钥")
+    @GetMapping("/public-key")
+    public ApiResponse<PublicKeyResponse> publicKey() {
+        return ApiResponse.ok(
+                new PublicKeyResponse(
+                        "RSA/ECB/PKCS1Padding",
+                        passwordEncryptionService.publicKeyPem()
+                )
+        );
     }
 
     @Operation(summary = "登录")
