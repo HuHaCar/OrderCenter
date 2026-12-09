@@ -34,6 +34,7 @@ public class CouponOrderEventConsumer {
         this.couponService = couponService;
     }
 
+    // 监听订单事件队列，处理优惠券预占确认和释放
     @RabbitListener(queues = RabbitConfig.COUPON_QUEUE)
     @Transactional
     public void handle(OrderEventMessage message) {

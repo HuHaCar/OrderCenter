@@ -5,6 +5,7 @@ import com.ordercenter.file.FileStorageProperties;
 import com.ordercenter.file.FileStorageService;
 import com.ordercenter.file.upload.dto.InitUploadRequest;
 import com.ordercenter.file.upload.dto.UploadSessionResponse;
+import com.ordercenter.messaging.OutboxService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -35,17 +36,20 @@ public class UploadService {
     private final UploadChunkRepository uploadChunkRepository;
     private final FileStorageService fileStorageService;
     private final FileStorageProperties fileProperties;
+    private final OutboxService outboxService;
 
     public UploadService(
             UploadSessionRepository uploadSessionRepository,
             UploadChunkRepository uploadChunkRepository,
             FileStorageService fileStorageService,
-            FileStorageProperties fileProperties
+            FileStorageProperties fileProperties,
+            OutboxService outboxService
     ) {
         this.uploadSessionRepository = uploadSessionRepository;
         this.uploadChunkRepository = uploadChunkRepository;
         this.fileStorageService = fileStorageService;
         this.fileProperties = fileProperties;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -207,6 +211,8 @@ public class UploadService {
         session.setStatus(UploadSessionStatus.COMPLETED);
         session.setUploadedChunks(session.getTotalChunks());
         uploadSessionRepository.save(session);
+        // 文件与本地上传会话都已成功，写 Outbox 供通知消费者生成站内信
+        outboxService.recordFileUploadCompleted(asset, uploadId, session.getUserId());
         uploadChunkRepository.deleteByUploadId(uploadId);
         deleteDirectoryQuietly(chunkDirectory(uploadId));
         return asset;

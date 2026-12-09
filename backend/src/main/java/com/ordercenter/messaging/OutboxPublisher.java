@@ -53,15 +53,27 @@ public class OutboxPublisher {
 
     private void publish(OutboxEvent event) {
         try {
-            OrderEventMessage message = objectMapper.readValue(
-                    event.getPayload(),
-                    OrderEventMessage.class
-            );
-            rabbitTemplate.convertAndSend(
-                    RabbitConfig.ORDER_EXCHANGE,
-                    routingKey(event.getEventType()),
-                    message
-            );
+            if (OutboxService.EVENT_FILE_UPLOAD_COMPLETED.equals(event.getEventType())) {
+                FileUploadEventMessage message = objectMapper.readValue(
+                        event.getPayload(),
+                        FileUploadEventMessage.class
+                );
+                rabbitTemplate.convertAndSend(
+                        RabbitConfig.FILE_EXCHANGE,
+                        RabbitConfig.FILE_UPLOADED_ROUTING_KEY,
+                        message
+                );
+            } else {
+                OrderEventMessage message = objectMapper.readValue(
+                        event.getPayload(),
+                        OrderEventMessage.class
+                );
+                rabbitTemplate.convertAndSend(
+                        RabbitConfig.ORDER_EXCHANGE,
+                        routingKey(event.getEventType()),
+                        message
+                );
+            }
             event.setStatus("PUBLISHED");
             event.setPublishedAt(LocalDateTime.now());
             outboxEventRepository.save(event);

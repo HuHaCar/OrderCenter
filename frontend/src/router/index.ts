@@ -44,6 +44,18 @@ const router = createRouter({
           component: () => import('@/pages/coupon/CouponPage.vue'),
           meta: { title: '优惠券' },
         },
+        {
+          path: 'notifications',
+          name: 'Notifications',
+          component: () => import('@/pages/notification/NotificationListPage.vue'),
+          meta: { title: '系统消息' },
+        },
+        {
+          path: 'notifications/:id',
+          name: 'NotificationDetail',
+          component: () => import('@/pages/notification/NotificationDetailPage.vue'),
+          meta: { title: '消息详情' },
+        },
       ],
     },
     {

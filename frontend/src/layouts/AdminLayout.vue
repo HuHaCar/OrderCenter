@@ -20,26 +20,13 @@
         class="admin-menu"
         @click="handleMenuClick"
       >
-        <a-menu-item key="/orders">
-          <ShoppingCartOutlined />
-          <span>订单中心</span>
+        <a-menu-item
+          v-for="item in visibleMenuItems"
+          :key="item.key"
+        >
+          <component :is="item.icon" />
+          <span>{{ item.label }}</span>
         </a-menu-item>
-        <a-menu-item key="/sales">
-          <ShoppingCartOutlined />
-          <span>业务员</span>
-        </a-menu-item>
-        <a-menu-item key="/coupons">
-          <GiftOutlined />
-          <span>优惠券</span>
-        </a-menu-item>
-        <!-- <a-menu-item key="/dashboard" disabled>
-          <AppstoreOutlined />
-          <span>数据看板</span>
-        </a-menu-item>
-        <a-menu-item key="/settings" disabled>
-          <SettingOutlined />
-          <span>系统设置</span>
-        </a-menu-item> -->
       </a-menu>
 
       <div v-show="!collapsed" class="admin-sider__footer">
@@ -62,6 +49,7 @@
         </div>
 
         <div class="admin-header__right">
+          <NotificationBell />
           <a-popover
             :open="userMenuOpen || loggingOut"
             :trigger="['hover', 'click']"
@@ -106,15 +94,15 @@ import { computed, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  AppstoreOutlined,
+  BellOutlined,
   GiftOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  SettingOutlined,
   ShoppingCartOutlined,
 } from '@ant-design/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import NotificationBell from '@/components/business/NotificationBell.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -123,8 +111,42 @@ const collapsed = ref(false)
 const loggingOut = ref(false)
 const userMenuOpen = ref(false)
 
+const menuItems = [
+  {
+    key: '/orders',
+    label: '订单中心',
+    icon: ShoppingCartOutlined,
+    visible: true,
+  },
+  {
+    key: '/sales',
+    label: '业务员',
+    icon: ShoppingCartOutlined,
+    visible: true,
+  },
+  {
+    key: '/coupons',
+    label: '优惠券',
+    icon: GiftOutlined,
+    visible: true,
+  },
+  {
+    key: '/notifications',
+    label: '系统消息',
+    icon: BellOutlined,
+    // 系统消息通过右上角铃铛进入，不在左侧菜单展示
+    visible: false,
+  },
+]
+
+const visibleMenuItems = computed(() =>
+  menuItems.filter((item) => item.visible),
+)
+
 const avatarText = computed(() => authStore.displayName.slice(0, 1))
-const selectedKeys = computed(() => [route.path])
+const selectedKeys = computed(() => [
+  route.path.startsWith('/notifications') ? '/notifications' : route.path,
+])
 const pageTitle = computed(() =>
   typeof route.meta.title === 'string' ? route.meta.title : '订单中心',
 )
@@ -265,6 +287,7 @@ async function handleLogout() {
 .admin-header__right {
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 .admin-header__left {
