@@ -6,6 +6,9 @@ export interface Coupon {
   type: CouponType
   amount: number | null
   discount: number | null
+  validFrom: string
+  validTo: string
+  expired: boolean
 }
 
 export interface CouponQuery {

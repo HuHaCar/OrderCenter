@@ -4,7 +4,6 @@ import com.ordercenter.common.PageResult;
 import com.ordercenter.coupon.dto.CouponResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,15 +30,12 @@ public class CouponService {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
 
-        // 只有可用状态的券才会出现在优惠券列表
-        Page<Coupon> result = couponRepository.findByCouponTypeAndStatus(
+        // 可用券在前、过期券在后；分页在数据库层完成，保证跨页顺序正确
+        Page<Coupon> result = couponRepository.findPageForDisplay(
                 couponType,
                 CouponStatus.AVAILABLE,
-                PageRequest.of(
-                        safePage - 1,
-                        safeSize,
-                        Sort.by(Sort.Direction.ASC, "id")
-                )
+                LocalDateTime.now(),
+                PageRequest.of(safePage - 1, safeSize)
         );
 
         List<CouponResponse> records = result.getContent().stream()
@@ -55,8 +51,14 @@ public class CouponService {
     }
 
     public List<CouponResponse> available() {
-        // 新建订单下拉框只加载可用状态的券
-        return couponRepository.findByStatusOrderByIdAsc(CouponStatus.AVAILABLE)
+        // 新建订单下拉框只加载当前有效期内且可用的券
+        LocalDateTime now = LocalDateTime.now();
+        return couponRepository
+                .findByStatusAndValidFromLessThanEqualAndValidToAfterOrderByIdAsc(
+                        CouponStatus.AVAILABLE,
+                        now,
+                        now
+                )
                 .stream()
                 .map(CouponResponse::from)
                 .toList();
@@ -78,6 +80,14 @@ public class CouponService {
                 .orElseThrow(() -> new IllegalArgumentException("优惠券不存在"));
         if (coupon.getStatus() != CouponStatus.AVAILABLE) {
             throw new IllegalArgumentException("优惠券已被使用");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        if (now.isBefore(coupon.getValidFrom())) {
+            throw new IllegalArgumentException("优惠券尚未生效");
+        }
+        if (!now.isBefore(coupon.getValidTo())) {
+            throw new IllegalArgumentException("优惠券已过期");
         }
 
         return new CouponUsage(coupon, calculatePayable(coupon, subtotal));

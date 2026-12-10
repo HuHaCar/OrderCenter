@@ -31,7 +31,10 @@
             v-for="coupon in coupons"
             :key="coupon.id"
             class="coupon-card"
-            :class="`coupon-card--${coupon.type === 'CASH' ? 'cash' : 'discount'}`"
+            :class="[
+              `coupon-card--${coupon.type === 'CASH' ? 'cash' : 'discount'}`,
+              { 'coupon-card--expired': coupon.expired },
+            ]"
           >
             <div class="coupon-card__value">
               <span v-if="coupon.type === 'CASH'" class="coupon-card__currency">¥</span>
@@ -45,7 +48,9 @@
               <span class="coupon-card__type">
                 {{ coupon.type === 'CASH' ? '现金券' : '折扣券' }}
               </span>
-              <span class="coupon-card__use">立即使用</span>
+              <span class="coupon-card__use">
+                {{ coupon.expired ? '已过期' : '立即使用' }}
+              </span>
             </div>
             <span class="coupon-card__code">编号：{{ coupon.code }}</span>
           </div>
@@ -215,6 +220,19 @@ watch(
 .coupon-card--discount {
   --coupon-color: #ffad33;
   --coupon-deep-color: #f2870b;
+}
+
+/* 过期优惠券整体置灰 */
+.coupon-card.coupon-card--expired {
+  --coupon-color: #a8b0bb;
+  --coupon-deep-color: #7d8794;
+  opacity: 0.82;
+  box-shadow: 0 6px 16px rgba(32, 51, 84, 0.08);
+}
+
+.coupon-card--expired .coupon-card__use {
+  background: #f1f3f6;
+  color: #7d8794;
 }
 
 /* 左侧半圆缺口 */

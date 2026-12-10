@@ -50,6 +50,12 @@ public class Coupon {
     @Column(precision = 4, scale = 2)
     private BigDecimal discount;
 
+    @Column(name = "valid_from", nullable = false)
+    private LocalDateTime validFrom;
+
+    @Column(name = "valid_to", nullable = false)
+    private LocalDateTime validTo;
+
     @Column(name = "used_at")
     private LocalDateTime usedAt;
 
@@ -58,8 +64,15 @@ public class Coupon {
 
     @PrePersist
     void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
         if (createdAt == null) {
-            createdAt = LocalDateTime.now();
+            createdAt = now;
+        }
+        if (validFrom == null) {
+            validFrom = now;
+        }
+        if (validTo == null) {
+            validTo = validFrom.plusDays(10);
         }
     }
 
@@ -129,6 +142,22 @@ public class Coupon {
 
     public void setDiscount(BigDecimal discount) {
         this.discount = discount;
+    }
+
+    public LocalDateTime getValidFrom() {
+        return validFrom;
+    }
+
+    public void setValidFrom(LocalDateTime validFrom) {
+        this.validFrom = validFrom;
+    }
+
+    public LocalDateTime getValidTo() {
+        return validTo;
+    }
+
+    public void setValidTo(LocalDateTime validTo) {
+        this.validTo = validTo;
     }
 
     public LocalDateTime getUsedAt() {

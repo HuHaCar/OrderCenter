@@ -12,13 +12,29 @@ import java.util.List;
 
 public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
-    Page<Coupon> findByCouponTypeAndStatus(
-            CouponType couponType,
-            CouponStatus status,
+    /**
+     * 优惠券展示排序：有效券在前，已过期券在后，再按 id 排序。
+     */
+    @Query("""
+            select c
+              from Coupon c
+             where c.couponType = :couponType
+               and c.status = :status
+             order by case when c.validTo > :now then 0 else 1 end,
+                      c.id asc
+            """)
+    Page<Coupon> findPageForDisplay(
+            @Param("couponType") CouponType couponType,
+            @Param("status") CouponStatus status,
+            @Param("now") LocalDateTime now,
             Pageable pageable
     );
 
-    List<Coupon> findByStatusOrderByIdAsc(CouponStatus status);
+    List<Coupon> findByStatusAndValidFromLessThanEqualAndValidToAfterOrderByIdAsc(
+            CouponStatus status,
+            LocalDateTime validFrom,
+            LocalDateTime validTo
+    );
 
     /**
      * 原子预占优惠券，防止两个订单并发使用同一张券。
@@ -32,6 +48,8 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
                    c.reservedAt = :reservedAt
              where c.id = :id
                and c.status = :available
+               and c.validFrom <= :reservedAt
+               and c.validTo > :reservedAt
             """)
     int reserve(
             @Param("id") Long id,
