@@ -9,6 +9,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -19,6 +20,7 @@ public class NotificationService {
 
     private static final int MAX_PAGE_SIZE = 50;
     public static final String TYPE_FILE_UPLOAD_COMPLETED = "FILE_UPLOAD_COMPLETED";
+    public static final String TYPE_COUPON_EXPIRING_SOON = "COUPON_EXPIRING_SOON";
 
     private final UserNotificationRepository notificationRepository;
 
@@ -95,6 +97,41 @@ public class NotificationService {
         );
         notification.setBusinessType("FILE");
         notification.setBusinessId(asset.getId());
+        notification.setDedupKey(dedupKey);
+        notificationRepository.save(notification);
+    }
+
+    /**
+     * 优惠券即将过期提醒：每个用户每天最多一条。
+     */
+    @Transactional
+    public void createCouponExpiringSoon(
+            Long userId,
+            int cashCount,
+            int discountCount,
+            LocalDate reminderDate
+    ) {
+        int total = cashCount + discountCount;
+        if (total <= 0) {
+            return;
+        }
+        String dedupKey = TYPE_COUPON_EXPIRING_SOON
+                + ":" + userId
+                + ":" + reminderDate;
+        if (notificationRepository.existsByDedupKey(dedupKey)) {
+            return;
+        }
+
+        UserNotification notification = new UserNotification();
+        notification.setUserId(userId);
+        notification.setType(TYPE_COUPON_EXPIRING_SOON);
+        notification.setTitle("优惠券即将过期提醒");
+        notification.setContent(
+                "有" + total + "张优惠券即将过期，包含"
+                        + cashCount + "张现金券，"
+                        + discountCount + "张折扣券"
+        );
+        notification.setBusinessType("COUPON");
         notification.setDedupKey(dedupKey);
         notificationRepository.save(notification);
     }

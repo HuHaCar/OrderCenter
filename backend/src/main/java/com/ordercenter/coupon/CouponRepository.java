@@ -37,6 +37,16 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
     );
 
     /**
+     * 统计未来指定时间窗口内即将过期的可用券。
+     */
+    long countByStatusAndCouponTypeAndValidToAfterAndValidToLessThanEqual(
+            CouponStatus status,
+            CouponType couponType,
+            LocalDateTime validToAfter,
+            LocalDateTime validToUntil
+    );
+
+    /**
      * 原子预占优惠券，防止两个订单并发使用同一张券。
      * 返回 0 表示优惠券已经被预占或使用。
      */

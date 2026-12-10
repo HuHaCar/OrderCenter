@@ -52,6 +52,9 @@
                 {{ coupon.expired ? '已过期' : '立即使用' }}
               </span>
             </div>
+            <span class="coupon-card__valid-from">
+              有效期自 {{ formatDateTime(coupon.validFrom) }}
+            </span>
             <span class="coupon-card__code">编号：{{ coupon.code }}</span>
           </div>
         </div>
@@ -79,6 +82,7 @@
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { getCoupons } from '@/api/coupon'
+import { formatDateTime } from '@/utils/format'
 import type { Coupon, CouponType } from '@/types/coupon'
 
 const activeType = ref<CouponType>('CASH')
@@ -319,6 +323,15 @@ watch(
   font-size: 11px;
   font-weight: 700;
   cursor: default;
+}
+
+.coupon-card__valid-from {
+  position: absolute;
+  top: 8px;
+  right: 20px;
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .coupon-card__code {
