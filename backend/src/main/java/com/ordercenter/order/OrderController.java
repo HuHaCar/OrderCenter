@@ -15,6 +15,7 @@ import com.ordercenter.order.dto.UpdateOrderRequest;
 import com.ordercenter.order.export.ExportedFile;
 import com.ordercenter.order.detail.OrderDetailService;
 import com.ordercenter.order.export.OrderExportService;
+import com.ordercenter.order.export.OrderExportTaskService;
 import com.ordercenter.order.lock.OrderLockService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -35,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.OffsetDateTime;
+import java.util.concurrent.CompletableFuture;
 import java.util.Map;
 
 @Tag(name = "订单接口")
@@ -43,18 +45,18 @@ import java.util.Map;
 public class OrderController {
 
     private final OrderService orderService;
-    private final OrderExportService orderExportService;
+    private final OrderExportTaskService orderExportTaskService;
     private final OrderDetailService orderDetailService;
     private final OrderLockService orderLockService;
 
     public OrderController(
             OrderService orderService,
-            OrderExportService orderExportService,
+            OrderExportTaskService orderExportTaskService,
             OrderDetailService orderDetailService,
             OrderLockService orderLockService
     ) {
         this.orderService = orderService;
-        this.orderExportService = orderExportService;
+        this.orderExportTaskService = orderExportTaskService;
         this.orderDetailService = orderDetailService;
         this.orderLockService = orderLockService;
     }
@@ -153,9 +155,15 @@ public class OrderController {
 
     @Operation(summary = "批量导出订单（.xlsx）")
     @PostMapping(value = "/exportOrders", produces = OrderExportService.CONTENT_TYPE)
-    public ResponseEntity<byte[]> exportOrders(@Valid @RequestBody ExportOrdersRequest request) {
-        ExportedFile file = orderExportService.export(request.ids());
+    public CompletableFuture<ResponseEntity<byte[]>> exportOrders(
+            @Valid @RequestBody ExportOrdersRequest request
+    ) {
+        // Excel 生成交给独立导出线程池，避免占用 Tomcat 请求线程
+        return orderExportTaskService.exportAsync(request.ids())
+                .thenApply(this::exportResponse);
+    }
 
+    private ResponseEntity<byte[]> exportResponse(ExportedFile file) {
         return ResponseEntity.ok()
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,

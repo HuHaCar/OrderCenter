@@ -35,6 +35,10 @@ spring:
     password: ${RABBITMQ_PASSWORD:order123}
     listener:
       simple:
+        # 多个消费者线程并行消费，提升 MQ 吞吐
+        concurrency: 2
+        max-concurrency: 4
+        prefetch: 20
         default-requeue-rejected: false
         retry:
           enabled: true

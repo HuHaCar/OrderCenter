@@ -68,6 +68,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    /**
+     * 异步 Controller 返回 CompletableFuture 时会重新走一次 ASYNC dispatch，
+     * 需要再次恢复 SecurityContext，否则异步响应会被 401 拒绝。
+     */
+    @Override
+    protected boolean shouldNotFilterAsyncDispatch() {
+        return false;
+    }
+
     private void authenticate(String token, HttpServletRequest request) {
         JwtService.AccessTokenClaims claims = jwtService.parse(token);
         LocalDateTime now = LocalDateTime.now();
