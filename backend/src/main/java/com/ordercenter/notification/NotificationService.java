@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -134,6 +135,47 @@ public class NotificationService {
         notification.setBusinessType("COUPON");
         notification.setDedupKey(dedupKey);
         notificationRepository.save(notification);
+    }
+
+    /**
+     * 批量生成优惠券过期提醒，一个事务内批量写入一批用户通知。
+     */
+    @Transactional
+    public void createCouponExpiringBatch(
+            List<Long> userIds,
+            int cashCount,
+            int discountCount,
+            LocalDate reminderDate
+    ) {
+        int total = cashCount + discountCount;
+        if (total <= 0 || userIds.isEmpty()) {
+            return;
+        }
+
+        List<UserNotification> batch = new ArrayList<>();
+        for (Long userId : userIds) {
+            String dedupKey = TYPE_COUPON_EXPIRING_SOON
+                    + ":" + userId
+                    + ":" + reminderDate;
+            if (notificationRepository.existsByDedupKey(dedupKey)) {
+                continue;
+            }
+            UserNotification notification = new UserNotification();
+            notification.setUserId(userId);
+            notification.setType(TYPE_COUPON_EXPIRING_SOON);
+            notification.setTitle("优惠券即将过期提醒");
+            notification.setContent(
+                    "有" + total + "张优惠券即将过期，包含"
+                            + cashCount + "张现金券，"
+                            + discountCount + "张折扣券"
+            );
+            notification.setBusinessType("COUPON");
+            notification.setDedupKey(dedupKey);
+            batch.add(notification);
+        }
+        if (!batch.isEmpty()) {
+            notificationRepository.saveAll(batch);
+        }
     }
 
     private UserNotification requireOwned(Long id, Long userId) {

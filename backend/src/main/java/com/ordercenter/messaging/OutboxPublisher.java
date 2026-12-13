@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -23,15 +25,18 @@ public class OutboxPublisher {
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
     private final RabbitTemplate rabbitTemplate;
+    private final ThreadPoolTaskExecutor outboxExecutor;
 
     public OutboxPublisher(
             OutboxEventRepository outboxEventRepository,
             ObjectMapper objectMapper,
-            RabbitTemplate rabbitTemplate
+            RabbitTemplate rabbitTemplate,
+            @Qualifier("outboxExecutor") ThreadPoolTaskExecutor outboxExecutor
     ) {
         this.outboxEventRepository = outboxEventRepository;
         this.objectMapper = objectMapper;
         this.rabbitTemplate = rabbitTemplate;
+        this.outboxExecutor = outboxExecutor;
     }
     // Scheduled是 Spring 框架提供的一个注解，用来把一个普通方法标记为“定时任务”，让 Spring 容器按照你设定的时间规则自动、周期性地调用它。
     @Scheduled(
@@ -47,11 +52,16 @@ public class OutboxPublisher {
                     && event.getNextRetryAt().isAfter(LocalDateTime.now())) {
                 continue;
             }
-            publish(event);
+            // 交给发布线程池并行发送；claim 负责防止重复发送
+            outboxExecutor.execute(() -> publish(event));
         }
     }
 
     private void publish(OutboxEvent event) {
+        // 只有成功把 PENDING 改成 PROCESSING 的线程才允许发送
+        if (outboxEventRepository.claim(event.getId()) == 0) {
+            return;
+        }
         try {
             if (OutboxService.EVENT_FILE_UPLOAD_COMPLETED.equals(event.getEventType())) {
                 FileUploadEventMessage message = objectMapper.readValue(
@@ -83,6 +93,9 @@ public class OutboxPublisher {
             event.setNextRetryAt(LocalDateTime.now().plusSeconds(Math.min(60, retryCount * 2L)));
             if (retryCount >= MAX_RETRY) {
                 event.setStatus("FAILED");
+            } else {
+                // claim 后状态是 PROCESSING，失败时恢复为 PENDING 等待重试
+                event.setStatus("PENDING");
             }
             outboxEventRepository.save(event);
             log.warn("Outbox 事件发布失败，eventId={}, retry={}",

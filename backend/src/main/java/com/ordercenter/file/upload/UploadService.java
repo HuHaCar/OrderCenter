@@ -8,7 +8,9 @@ import com.ordercenter.file.upload.dto.UploadSessionResponse;
 import com.ordercenter.messaging.OutboxService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,19 +39,25 @@ public class UploadService {
     private final FileStorageService fileStorageService;
     private final FileStorageProperties fileProperties;
     private final OutboxService outboxService;
+    private final UploadCleanupWorker uploadCleanupWorker;
+    private final ThreadPoolTaskExecutor fileCleanupExecutor;
 
     public UploadService(
             UploadSessionRepository uploadSessionRepository,
             UploadChunkRepository uploadChunkRepository,
             FileStorageService fileStorageService,
             FileStorageProperties fileProperties,
-            OutboxService outboxService
+            OutboxService outboxService,
+            UploadCleanupWorker uploadCleanupWorker,
+            @Qualifier("fileCleanupExecutor") ThreadPoolTaskExecutor fileCleanupExecutor
     ) {
         this.uploadSessionRepository = uploadSessionRepository;
         this.uploadChunkRepository = uploadChunkRepository;
         this.fileStorageService = fileStorageService;
         this.fileProperties = fileProperties;
         this.outboxService = outboxService;
+        this.uploadCleanupWorker = uploadCleanupWorker;
+        this.fileCleanupExecutor = fileCleanupExecutor;
     }
 
     @Transactional
@@ -237,11 +245,11 @@ public class UploadService {
                         UploadSessionStatus.UPLOADING,
                         LocalDateTime.now()
                 );
+        // 每个过期会话独立清理，交给文件清理线程池并行处理
         for (UploadSession session : expired) {
-            session.setStatus(UploadSessionStatus.EXPIRED);
-            uploadSessionRepository.save(session);
-            uploadChunkRepository.deleteByUploadId(session.getUploadId());
-            deleteDirectoryQuietly(chunkDirectory(session.getUploadId()));
+            fileCleanupExecutor.execute(
+                    () -> uploadCleanupWorker.cleanupExpiredSession(session.getUploadId())
+            );
         }
     }
 
