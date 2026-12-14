@@ -2,13 +2,18 @@
   <a-card class="business-table-card" :bordered="false">
     <div class="business-table-card__head">
       <div class="business-table-card__heading">
-        <span class="business-table-card__title">订单列表</span>
-        <span class="business-table-card__count">共 {{ orderStore.total }} 条</span>
+        <span class="business-table-card__title">{{ title }}</span>
+        <span class="business-table-card__count">共 {{ query.total }} 条</span>
       </div>
       <div v-if="$slots.toolbar" class="business-table-card__toolbar">
         <slot name="toolbar" />
       </div>
-      <a-button :loading="loading" size="small" @click="orderStore.refresh">
+      <a-button
+        :loading="query.loading && query.loadingAction === 'refresh'"
+        :disabled="query.loading && query.loadingAction !== 'refresh'"
+        size="small"
+        @click="query.refresh"
+      >
         <template #icon><ReloadOutlined /></template>
         刷新
       </a-button>
@@ -27,68 +32,98 @@
     <BaseTable
       :columns="columns"
       :data="rows"
-      :loading="loading"
+      :loading="query.loading"
       :height="tableHeight"
-      row-key="id"
-      empty-text="暂无订单，试试调整筛选条件"
-    >
-      <template #cell-totalAmount="{ row }">
-        <span class="order-amount">¥ {{ formatCurrency(row.totalAmount) }}</span>
-      </template>
-
-      <template #cell-status="{ row }">
-        <a-tag :color="ORDER_STATUS_META[row.status as Order['status']]?.color">
-          {{ ORDER_STATUS_META[row.status as Order['status']]?.label ?? row.statusLabel }}
-        </a-tag>
-      </template>
-
-      <template #cell-createdAt="{ row }">
-        <span class="order-time">{{ formatDateTime(row.createdAt) }}</span>
-      </template>
-    </BaseTable>
+      :row-key="rowKey"
+      :empty-text="emptyText"
+      :selectable="selectable"
+      :selectable-method="selectableMethod"
+      @selection-change="handleSelectionChange"
+    />
 
     <div class="business-table-card__footer">
-      <span class="business-table-card__hint">支持 100 条 / 页的虚拟滚动列表</span>
+      <span class="business-table-card__hint">支持虚拟滚动列表</span>
       <a-pagination
-        :current="orderStore.page"
-        :page-size="orderStore.pageSize"
-        :total="orderStore.total"
+        :current="query.page"
+        :page-size="query.pageSize"
+        :total="query.total"
         :show-size-changer="true"
         :page-size-options="['20', '50', '100', '200']"
         :show-total="showTotal"
+        :disabled="query.loading"
         @change="handlePageChange"
       />
     </div>
   </a-card>
 </template>
 
-<script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+<script setup lang="ts" generic="T extends Record<string, any>">
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
 import BaseTable from '@/components/ui/BaseTable.vue'
-import { ORDER_STATUS_META } from '@/constants/order'
-import { useOrderStore } from '@/stores/order'
-import type { BaseTableColumn } from '@/types/table'
-import type { Order, OrderQuery, PageResult } from '@/types/order'
-import { formatCurrency, formatDateTime } from '@/utils/format'
+import type {
+  BaseTableColumn,
+  TableFetchParams,
+  TableQuery,
+  TableResult,
+  TableResultFormatter,
+} from '@/types/table'
 
 /**
- * 业务组件：负责订单数据获取、分页、加载/错误状态。
- * 具体 API 函数由页面级组件通过 fetchApi 注入，业务组件不直接依赖 api/order.ts。
+ * 通用业务表格：
+ * - 只负责数据请求、分页、loading、错误、selection
+ * - 查询状态由页面通过 query 注入
+ * - 请求参数由页面通过 buildQuery 组装
+ * - 单元格渲染由页面 columns[].renderCell 负责
  */
 defineOptions({ name: 'BusinessTable' })
 
-const props = defineProps<{
-  fetchApi: (query: OrderQuery) => Promise<PageResult<Order>>
+const props = withDefaults(
+  defineProps<{
+    query: TableQuery
+    fetchApi: (params: TableFetchParams) => Promise<unknown>
+    buildQuery: (page: number, size: number) => TableFetchParams
+    columns: BaseTableColumn<T>[]
+    formatResult?: TableResultFormatter<T>
+    title?: string
+    emptyText?: string
+    errorText?: string
+    rowKey?: string
+    selectable?: boolean
+    selectableMethod?: (params: { row: T }) => boolean
+  }>(),
+  {
+    title: '数据列表',
+    emptyText: '暂无数据',
+    errorText: '数据加载失败',
+    rowKey: 'id',
+    selectable: true,
+  },
+)
+
+const emit = defineEmits<{
+  (event: 'selection-change', rows: T[]): void
 }>()
 
-const orderStore = useOrderStore()
-const rows = ref<Order[]>([])
-const loading = ref(false)
+const rows = shallowRef<T[]>([])
 const errorMessage = ref('')
 const tableHeight = ref(520)
 let requestSeq = 0
+
+const defaultFormatResult: TableResultFormatter<T> = (result) => {
+  const page = result as
+    | { records?: T[]; total?: number; page?: number; size?: number }
+    | null
+    | undefined
+
+  return {
+    data: page?.records ?? [],
+    total: page?.total ?? 0,
+    page: page?.page,
+    size: page?.size,
+  }
+}
 
 /** 根据视口高度调整表格高度，保证底部分页条始终可见。 */
 function syncTableHeight() {
@@ -105,55 +140,65 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', syncTableHeight)
 })
 
-const columns: BaseTableColumn[] = [
-  { key: 'orderNo', field: 'orderNo', title: '订单号', width: 160 },
-  { key: 'customerName', field: 'customerName', title: '客户', width: 105 },
-  { key: 'customerPhone', field: 'customerPhone', title: '联系电话', width: 135 },
-  { key: 'productName', field: 'productName', title: '商品', minWidth: 200 },
-  { key: 'quantity', field: 'quantity', title: '数量', width: 74, align: 'right' },
-  { key: 'totalAmount', field: 'totalAmount', title: '金额', width: 130, align: 'right' },
-  { key: 'status', field: 'status', title: '状态', width: 104, align: 'center' },
-  { key: 'createdAt', field: 'createdAt', title: '下单时间', width: 160 },
-]
-
 function showTotal(total: number) {
   return `共 ${total} 条`
 }
 
-async function loadOrders() {
+async function loadData() {
   const seq = ++requestSeq
-  loading.value = true
+  props.query.setLoading(true)
   errorMessage.value = ''
 
   try {
-    const result = await props.fetchApi({
-      page: orderStore.page,
-      size: orderStore.pageSize,
-      keyword: orderStore.filters.keyword.trim() || undefined,
-      status: orderStore.filters.status,
-    })
+    const rawResult = await props.fetchApi(
+      props.buildQuery(props.query.page, props.query.pageSize),
+    )
 
     if (seq !== requestSeq) return
-    rows.value = result.records
-    orderStore.setTotal(result.total)
+
+    const result = (props.formatResult ?? defaultFormatResult)(rawResult)
+    const currentPage = result.page ?? props.query.page
+    const currentSize = result.size ?? props.query.pageSize
+
+    rows.value = result.data.map((item, index) => ({
+      ...item,
+      serial: (currentPage - 1) * currentSize + index + 1,
+    })) as T[]
+
+    props.query.setTotal(result.total)
+    emit('selection-change', [])
   } catch (error) {
     if (seq !== requestSeq) return
     rows.value = []
-    orderStore.setTotal(0)
-    errorMessage.value = error instanceof Error ? error.message : '订单加载失败'
+    props.query.setTotal(0)
+    errorMessage.value = error instanceof Error
+      ? error.message
+      : props.errorText
     message.error(errorMessage.value)
   } finally {
     if (seq === requestSeq) {
-      loading.value = false
+      props.query.setLoading(false)
     }
   }
 }
 
-function handlePageChange(page: number, size: number) {
-  orderStore.changePage(page, size)
+function handleSelectionChange(ids: Array<string | number>) {
+  const selectedIds = new Set(ids.map(Number))
+  emit(
+    'selection-change',
+    rows.value.filter((row) => selectedIds.has(Number(row.id))),
+  )
 }
 
-watch(() => orderStore.refreshToken, loadOrders, { immediate: true })
+function handlePageChange(page: number, size: number) {
+  props.query.changePage(page, size)
+}
+
+watch(
+  () => props.query.refreshToken,
+  loadData,
+  { immediate: true },
+)
 </script>
 
 <style scoped>
@@ -196,17 +241,6 @@ watch(() => orderStore.refreshToken, loadOrders, { immediate: true })
 
 .business-table-card__alert {
   margin-bottom: 14px;
-}
-
-.order-amount {
-  color: #162033;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.order-time {
-  color: #7c889b;
-  font-variant-numeric: tabular-nums;
 }
 
 .business-table-card__footer {

@@ -20,17 +20,12 @@
         class="admin-menu"
         @click="handleMenuClick"
       >
-        <a-menu-item key="/orders">
-          <ShoppingCartOutlined />
-          <span>订单中心</span>
-        </a-menu-item>
-        <a-menu-item key="/dashboard" disabled>
-          <AppstoreOutlined />
-          <span>数据看板</span>
-        </a-menu-item>
-        <a-menu-item key="/settings" disabled>
-          <SettingOutlined />
-          <span>系统设置</span>
+        <a-menu-item
+          v-for="item in visibleMenuItems"
+          :key="item.key"
+        >
+          <component :is="item.icon" />
+          <span>{{ item.label }}</span>
         </a-menu-item>
       </a-menu>
 
@@ -54,8 +49,36 @@
         </div>
 
         <div class="admin-header__right">
-          <span class="admin-header__env">DEV</span>
-          <a-avatar class="admin-header__avatar">OC</a-avatar>
+          <NotificationBell />
+          <a-popover
+            :open="userMenuOpen || loggingOut"
+            :trigger="['hover', 'click']"
+            placement="bottomRight"
+            :mouse-enter-delay="0.1"
+            :mouse-leave-delay="0.2"
+            @open-change="handleUserMenuOpenChange"
+          >
+            <template #content>
+              <a-button
+                type="text"
+                danger
+                class="admin-header__logout-option"
+                :loading="loggingOut"
+                @click="handleLogout"
+              >
+                <template #icon><LogoutOutlined /></template>
+                {{ loggingOut ? '退出中...' : '退出登录' }}
+              </a-button>
+            </template>
+
+            <div class="admin-header__user">
+              <a-avatar class="admin-header__avatar">{{ avatarText }}</a-avatar>
+              <div class="admin-header__user-meta">
+                <span class="admin-header__user-name">{{ authStore.displayName }}</span>
+                <span class="admin-header__user-role">{{ authStore.roleLabel }}</span>
+              </div>
+            </div>
+          </a-popover>
         </div>
       </a-layout-header>
 
@@ -68,27 +91,93 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { message } from 'ant-design-vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  AppstoreOutlined,
+  BellOutlined,
+  GiftOutlined,
+  LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  SettingOutlined,
   ShoppingCartOutlined,
 } from '@ant-design/icons-vue'
+import { useAuthStore } from '@/stores/auth'
+import NotificationBell from '@/components/business/NotificationBell.vue'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 const collapsed = ref(false)
+const loggingOut = ref(false)
+const userMenuOpen = ref(false)
 
-const selectedKeys = computed(() => [route.path])
+const menuItems = [
+  {
+    key: '/orders',
+    label: '订单中心',
+    icon: ShoppingCartOutlined,
+    visible: true,
+  },
+  {
+    key: '/sales',
+    label: '业务员',
+    icon: ShoppingCartOutlined,
+    visible: true,
+  },
+  {
+    key: '/coupons',
+    label: '优惠券',
+    icon: GiftOutlined,
+    visible: true,
+  },
+  {
+    key: '/notifications',
+    label: '系统消息',
+    icon: BellOutlined,
+    // 系统消息通过右上角铃铛进入，不在左侧菜单展示
+    visible: false,
+  },
+]
+
+const visibleMenuItems = computed(() =>
+  menuItems.filter((item) => item.visible),
+)
+
+const avatarText = computed(() => authStore.displayName.slice(0, 1))
+const selectedKeys = computed(() => [
+  route.path.startsWith('/notifications') ? '/notifications' : route.path,
+])
 const pageTitle = computed(() =>
   typeof route.meta.title === 'string' ? route.meta.title : '订单中心',
 )
 
 function handleMenuClick({ key }: { key: string }) {
-  if (key === '/orders') {
-    router.push(key)
+  // if (key === '/orders') {
+     router.push(key)
+  // }
+}
+
+function handleUserMenuOpenChange(open: boolean) {
+  if (loggingOut.value) {
+    userMenuOpen.value = true
+    return
+  }
+  userMenuOpen.value = open
+}
+
+async function handleLogout() {
+  if (loggingOut.value) return
+
+  userMenuOpen.value = true
+  loggingOut.value = true
+  try {
+    await authStore.logout()
+    await router.replace('/login')
+  } catch (error) {
+    userMenuOpen.value = false
+    message.error(error instanceof Error ? error.message : '退出登录失败')
+  } finally {
+    loggingOut.value = false
   }
 }
 </script>
@@ -198,6 +287,7 @@ function handleMenuClick({ key }: { key: string }) {
 .admin-header__right {
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 .admin-header__left {
@@ -244,9 +334,52 @@ function handleMenuClick({ key }: { key: string }) {
   font-size: 11px;
 }
 
+.admin-header__user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 8px 5px 6px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.admin-header__user:hover {
+  background: #f4f8ff;
+}
+
+.admin-header__user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 68px;
+  max-width: 140px;
+  line-height: 1.3;
+}
+
+.admin-header__user-name {
+  overflow: hidden;
+  color: #162033;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-header__user-role {
+  color: #98a3b3;
+  font-size: 10px;
+}
+
+.admin-header__logout-option {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: 8px;
+  text-align: left;
+}
+
 .admin-content {
   min-width: 0;
-  padding: 26px 28px 40px;
+  padding: 16px;
 }
 
 @media (max-width: 900px) {
@@ -263,7 +396,7 @@ function handleMenuClick({ key }: { key: string }) {
   }
 
   .admin-content {
-    padding: 18px 14px 30px;
+    padding: 16px;
   }
 }
 </style>

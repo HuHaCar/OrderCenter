@@ -1,0 +1,9 @@
+target/
+.mvn/timing.properties
+.idea/
+.vscode/
+*.iml
+*.log
+.git/
+.gitignore
+uploads/

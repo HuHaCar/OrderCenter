@@ -11,6 +11,10 @@ frontend/.vite/
 
 # Environment
 .env
+.env.prod
+
+# Deployment runtime data
+data/
 
 # IDE
 .idea/
@@ -25,3 +29,6 @@ Thumbs.db
 
 # Misc
 coverage/
+
+# Uploaded files
+uploads/

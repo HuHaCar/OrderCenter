@@ -25,6 +25,45 @@ services:
       retries: 20
       start_period: 15s
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: order-center-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-order}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-order123}
+      TZ: Asia/Shanghai
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - order_center_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  redis:
+    image: redis:7-alpine
+    container_name: order-center-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - order_center_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   order_center_mysql_data:
     name: order-center-mysql-data
+  order_center_redis_data:
+    name: order-center-redis-data
+  order_center_rabbitmq_data:
+    name: order-center-rabbitmq-data
