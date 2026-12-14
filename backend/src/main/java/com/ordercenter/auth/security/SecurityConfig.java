@@ -4,6 +4,7 @@ import com.ordercenter.auth.AuthProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -33,6 +34,8 @@ public class SecurityConfig {
             RestAccessDeniedHandler accessDeniedHandler
     ) throws Exception {
         http
+                // 前后端分域部署时使用 CorsConfig 中的白名单
+                .cors(Customizer.withDefaults())
                 // access token 走 Authorization header，不依赖 Cookie；
                 // refresh 接口依靠 SameSite Cookie 降低 CSRF 风险。
                 .csrf(AbstractHttpConfigurer::disable)

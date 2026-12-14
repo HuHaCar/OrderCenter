@@ -3,6 +3,7 @@ import axios, {
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from 'axios'
+import { apiBaseUrl } from '@/config/env'
 import {
   clearAccessToken,
   getAccessToken,
@@ -47,7 +48,7 @@ let isRefreshing = false
 const pendingQueue: PendingRequest[] = []
 
 const http = axios.create({
-  baseURL: '/api',
+  baseURL: apiBaseUrl,
   timeout: 15000,
   withCredentials: true,
 })

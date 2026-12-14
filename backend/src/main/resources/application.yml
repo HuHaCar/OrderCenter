@@ -47,6 +47,9 @@ spring:
           multiplier: 2
 
 app:
+  cors:
+    # 多个前端域名用英文逗号分隔；生产环境用 FRONTEND_ORIGINS 覆盖
+    allowed-origins: ${FRONTEND_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   outbox:
     publish-interval-ms: 1000
   auth:
