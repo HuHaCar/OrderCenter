@@ -41,6 +41,10 @@ const ENVIRONMENTS: Record<string, EnvironmentConfig> = {
     name: 'prod',
     apiBaseUrl: 'https://api-order.example.com/api',
   },
+  '106.53.67.252': {
+    name: 'prod',
+    apiBaseUrl: 'http://106.53.67.252:8080/api',
+  }
 }
 
 function isPrivateIpv4(hostname: string) {
