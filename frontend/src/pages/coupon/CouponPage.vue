@@ -33,8 +33,9 @@
             class="coupon-card"
             :class="[
               `coupon-card--${coupon.type === 'CASH' ? 'cash' : 'discount'}`,
-              { 'coupon-card--expired': coupon.expired },
+              { 'coupon-card--expired': coupon.expired, 'coupon-card--usable': !coupon.expired },
             ]"
+            @click="useCoupon(coupon)"
           >
             <div class="coupon-card__value">
               <span v-if="coupon.type === 'CASH'" class="coupon-card__currency">¥</span>
@@ -52,8 +53,8 @@
                 {{ coupon.expired ? '已过期' : '立即使用' }}
               </span>
             </div>
-            <span class="coupon-card__valid-from">
-              有效期自 {{ formatDateTime(coupon.validFrom) }}
+            <span class="coupon-card__valid-to">
+              有效期至 {{ formatDateTime(coupon.validTo) }}
             </span>
             <span class="coupon-card__code">编号：{{ coupon.code }}</span>
           </div>
@@ -81,10 +82,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
+import { useRouter } from 'vue-router'
 import { getCoupons } from '@/api/coupon'
 import { formatDateTime } from '@/utils/format'
 import type { Coupon, CouponType } from '@/types/coupon'
 
+const router = useRouter()
 const activeType = ref<CouponType>('CASH')
 const page = ref(1)
 const pageSize = ref(10)
@@ -140,6 +143,19 @@ function handlePageChange(nextPage: number, nextSize: number) {
     return
   }
   page.value = nextPage
+}
+
+function useCoupon(coupon: Coupon) {
+  if (coupon.expired) return
+
+  // 跳转订单页，并通过 query 触发打开新建弹窗
+  void router.push({
+    path: '/orders',
+    query: {
+      create: '1',
+      couponId: String(coupon.id),
+    },
+  })
 }
 
 function showTotal(value: number) {
@@ -224,6 +240,16 @@ watch(
 .coupon-card--discount {
   --coupon-color: #ffad33;
   --coupon-deep-color: #f2870b;
+}
+
+.coupon-card--usable {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.coupon-card--usable:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 26px rgba(32, 51, 84, 0.16);
 }
 
 /* 过期优惠券整体置灰 */
@@ -322,10 +348,9 @@ watch(
   color: var(--coupon-deep-color);
   font-size: 11px;
   font-weight: 700;
-  cursor: default;
 }
 
-.coupon-card__valid-from {
+.coupon-card__valid-to {
   position: absolute;
   top: 8px;
   right: 20px;
