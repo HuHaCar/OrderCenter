@@ -3,6 +3,7 @@
     v-bind="$attrs"
     :open="open"
     :mask-closable="false"
+    :style="{ top: '0px' }"
   >
     <slot />
     <template v-if="$slots.footer" #footer>

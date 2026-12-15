@@ -95,6 +95,7 @@
     :draft-loading="draftSaving"
     :coupons="coupons"
     :coupons-loading="couponsLoading"
+    :initial-coupon-id="initialCreateCouponId"
     @update:open="createModal.close"
     @submit="handleCreateOrder"
     @save-draft="handleSaveDraft"
@@ -191,9 +192,10 @@
 </template>
 
 <script setup lang="tsx">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Button, Tag, message } from 'ant-design-vue'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { useRoute, useRouter } from 'vue-router'
 import TableView from '@/components/page/TableView.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import OrderFormModal from '@/components/business/OrderFormModal.vue'
@@ -215,8 +217,11 @@ import { formatCurrency, formatDateTime } from '@/utils/format'
  * 路由级页面：负责提供表头、响应格式、查询条件和页面级弹窗。
  * 表格的数据获取和渲染由 TableView + BusinessTable 负责。
  */
+const route = useRoute()
+const router = useRouter()
 const orderStore = useOrderStore()
 const createModal = useModal()
+const initialCreateCouponId = ref<number | null>(null)
 const editModal = useModal<Order>()
 const editingOrder = editModal.data
 const shippingOptions = ref<ShippingOption[]>([])
@@ -394,12 +399,30 @@ function fetchOrders(params: TableFetchParams) {
   return getOrderList(params as unknown as OrderQuery)
 }
 
-function openCreateModal() {
+function openCreateModal(initialCouponId?: number | null) {
   draftSaving.value = false
+  initialCreateCouponId.value = initialCouponId ?? null
   createModal.open()
   void ensureShippingOptions()
   void ensureCoupons()
 }
+
+onMounted(() => {
+  if (route.query.create !== '1') return
+
+  const rawCouponId = Array.isArray(route.query.couponId)
+    ? route.query.couponId[0]
+    : route.query.couponId
+  const couponId = rawCouponId ? Number(rawCouponId) : null
+  openCreateModal(
+    couponId && Number.isInteger(couponId) && couponId > 0
+      ? couponId
+      : null,
+  )
+
+  // 打开弹窗后移除 query，避免刷新页面重复弹出
+  void router.replace({ path: '/orders' })
+})
 
 async function ensureCoupons() {
   if (couponsLoaded || couponsLoading.value) return

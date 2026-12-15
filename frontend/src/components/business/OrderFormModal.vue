@@ -307,6 +307,7 @@ const props = withDefaults(
     shippingOptionsLoading?: boolean
     coupons?: Coupon[]
     couponsLoading?: boolean
+    initialCouponId?: number | null
   }>(),
   {
     loading: false,
@@ -317,6 +318,7 @@ const props = withDefaults(
     shippingOptionsLoading: false,
     coupons: () => [],
     couponsLoading: false,
+    initialCouponId: null,
   },
 )
 
@@ -629,6 +631,10 @@ watch(
       fillForm(props.order)
     } else {
       resetForm()
+      // 从优惠券卡片进入新建订单时，预选该优惠券
+      if (props.initialCouponId) {
+        form.couponId = props.initialCouponId
+      }
     }
   },
 )
