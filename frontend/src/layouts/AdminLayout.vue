@@ -29,9 +29,9 @@
         </a-menu-item>
       </a-menu>
 
-      <div v-show="!collapsed" class="admin-sider__footer">
+      <div class="admin-sider__footer">
         <span class="admin-sider__dot"></span>
-        <span>本地开发 · localhost:8080</span>
+        <span>愚者千虑，必有一得</span>
       </div>
     </a-layout-sider>
 
