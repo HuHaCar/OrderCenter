@@ -16,30 +16,53 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { BellOutlined } from '@ant-design/icons-vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useNotificationStore } from '@/stores/notification'
 
+const route = useRoute()
 const router = useRouter()
 const notificationStore = useNotificationStore()
-let timer: number | undefined
 
-function openNotifications() {
-  router.push('/notifications')
+function refreshUnread() {
+  void notificationStore.refreshUnreadCount()
 }
 
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    refreshUnread()
+  }
+}
+
+function handleWindowFocus() {
+  refreshUnread()
+}
+
+function openNotifications() {
+  // 进入消息列表前先刷新一次未读数
+  refreshUnread()
+  void router.push('/notifications')
+}
+
+// 切换页面时重新获取未读数
+watch(
+  () => route.fullPath,
+  () => {
+    refreshUnread()
+  },
+)
+
 onMounted(() => {
-  void notificationStore.refreshUnreadCount()
-  timer = window.setInterval(() => {
-    void notificationStore.refreshUnreadCount()
-  }, 30_000)
+  // 按需刷新：首次进入页面获取一次未读数
+  refreshUnread()
+  window.addEventListener('focus', handleWindowFocus)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
 })
 
 onBeforeUnmount(() => {
-  if (timer) {
-    window.clearInterval(timer)
-  }
+  window.removeEventListener('focus', handleWindowFocus)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>
 

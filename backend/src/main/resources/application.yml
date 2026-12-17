@@ -55,7 +55,8 @@ app:
   auth:
     # 生产环境必须通过 JWT_SECRET 覆盖，长度至少 32 字节
     jwt-secret: ${JWT_SECRET:order-center-dev-secret-change-me-2026}
-    access-token-ttl: 5m
+    # 本地默认 5 分钟；服务器通过 ACCESS_TOKEN_TTL=30m 覆盖
+    access-token-ttl: ${ACCESS_TOKEN_TTL:5m}
     refresh-token-ttl: 2d
     cookie-secure: ${AUTH_COOKIE_SECURE:false}
     default-username: ${AUTH_DEFAULT_USERNAME:admin}
