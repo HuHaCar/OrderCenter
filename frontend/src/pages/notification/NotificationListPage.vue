@@ -50,17 +50,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { RightOutlined } from '@ant-design/icons-vue'
 import { useRouter } from 'vue-router'
 import { getNotifications } from '@/api/notification'
+import { useNotificationStore } from '@/stores/notification'
 import type {
   NotificationSummary,
   NotificationTab,
 } from '@/types/notification'
 
 const router = useRouter()
+const notificationStore = useNotificationStore()
 const activeTab = ref<NotificationTab>('all')
 const page = ref(1)
 const pageSize = ref(10)
@@ -110,6 +112,11 @@ function handlePageChange(nextPage: number, nextSize: number) {
 function openDetail(id: number) {
   void router.push(`/notifications/${id}`)
 }
+
+onMounted(() => {
+  // 进入消息列表时同步刷新铃铛未读数
+  void notificationStore.refreshUnreadCount()
+})
 
 watch(
   [activeTab, page, pageSize],
