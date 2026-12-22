@@ -66,8 +66,9 @@ app:
     issuer: order-center
     audience: order-center-web
   coupon:
-    # 每小时检查一次，站内信按天去重
-    expiry-reminder-interval-ms: 3600000
+    # 每 5 分钟检查一次，启动 10 秒后首次检查，站内信按天去重
+    expiry-reminder-interval-ms: 300000
+    expiry-reminder-initial-delay-ms: 10000
   file:
     # 后端从 backend 目录启动时，../uploads 即项目根目录 uploads
     upload-dir: ${FILE_UPLOAD_DIR:../uploads}

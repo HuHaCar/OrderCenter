@@ -53,6 +53,9 @@ public class SecurityConfig {
                                 "/api/auth/public-key"
                         ).permitAll()
                         .requestMatchers(
+                                "/ws/**"
+                        ).permitAll()
+                        .requestMatchers(
                                 "/api/health",
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",

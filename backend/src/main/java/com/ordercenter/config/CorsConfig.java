@@ -17,6 +17,30 @@ import java.util.List;
 @Configuration
 public class CorsConfig {
 
+    // 本地开发调试允许的来源模式，WebSocket 握手复用
+    public static final List<String> DEV_ORIGIN_PATTERNS = List.of(
+            "http://localhost:*",
+            "http://127.0.0.1:*",
+            "http://10.*.*.*:5173",
+            "http://192.168.*.*:5173",
+            "http://172.16.*.*:5173",
+            "http://172.17.*.*:5173",
+            "http://172.18.*.*:5173",
+            "http://172.19.*.*:5173",
+            "http://172.20.*.*:5173",
+            "http://172.21.*.*:5173",
+            "http://172.22.*.*:5173",
+            "http://172.23.*.*:5173",
+            "http://172.24.*.*:5173",
+            "http://172.25.*.*:5173",
+            "http://172.26.*.*:5173",
+            "http://172.27.*.*:5173",
+            "http://172.28.*.*:5173",
+            "http://172.29.*.*:5173",
+            "http://172.30.*.*:5173",
+            "http://172.31.*.*:5173"
+    );
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${app.cors.allowed-origins}") String allowedOrigins
@@ -29,28 +53,7 @@ public class CorsConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(origins);
         // 本地局域网调试：允许 Vite 通过 192.168.x.x / 10.x.x.x / 172.16-31.x.x 访问
-        configuration.setAllowedOriginPatterns(List.of(
-                "http://localhost:*",
-                "http://127.0.0.1:*",
-                "http://10.*.*.*:5173",
-                "http://192.168.*.*:5173",
-                "http://172.16.*.*:5173",
-                "http://172.17.*.*:5173",
-                "http://172.18.*.*:5173",
-                "http://172.19.*.*:5173",
-                "http://172.20.*.*:5173",
-                "http://172.21.*.*:5173",
-                "http://172.22.*.*:5173",
-                "http://172.23.*.*:5173",
-                "http://172.24.*.*:5173",
-                "http://172.25.*.*:5173",
-                "http://172.26.*.*:5173",
-                "http://172.27.*.*:5173",
-                "http://172.28.*.*:5173",
-                "http://172.29.*.*:5173",
-                "http://172.30.*.*:5173",
-                "http://172.31.*.*:5173"
-        ));
+        configuration.setAllowedOriginPatterns(DEV_ORIGIN_PATTERNS);
         configuration.setAllowedMethods(List.of(
                 "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
         ));

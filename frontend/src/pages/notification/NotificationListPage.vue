@@ -50,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { RightOutlined } from '@ant-design/icons-vue'
 import { useRouter } from 'vue-router'
@@ -83,6 +83,8 @@ async function loadMessages() {
     if (seq !== requestSeq) return
     messages.value = result.records
     total.value = result.total
+    // 列表已从后端拉到最新数据，清空期间可能堆积的 WebSocket 推送队列
+    notificationStore.clearPushedNotifications()
   } catch (error) {
     if (seq !== requestSeq) return
     messages.value = []
@@ -113,10 +115,23 @@ function openDetail(id: number) {
   void router.push(`/notifications/${id}`)
 }
 
-onMounted(() => {
-  // 进入消息列表时同步刷新铃铛未读数
-  void notificationStore.refreshUnreadCount()
-})
+// WebSocket 推送新消息时直接用推送数据更新列表，不再发 unread-count 请求
+watch(
+  () => notificationStore.listVersion,
+  () => {
+    const pushed = notificationStore.takePushedNotifications()
+    if (!pushed.length) return
+    if (activeTab.value === 'read') return
+
+    total.value += pushed.length
+    if (page.value !== 1) return
+
+    const existingIds = new Set(messages.value.map((item) => item.id))
+    const fresh = pushed.filter((item) => !existingIds.has(item.id))
+    if (!fresh.length) return
+    messages.value = [...fresh, ...messages.value].slice(0, pageSize.value)
+  },
+)
 
 watch(
   [activeTab, page, pageSize],
