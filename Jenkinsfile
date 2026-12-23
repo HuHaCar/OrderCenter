@@ -40,10 +40,15 @@ pipeline {
             steps {
                 dir('frontend') {
                     bat '''
-                        set "PATH=D:\\Program Files\\nodejs;%PATH%"
-                        call npm ci
-                        call npm test
-                        call npm run build
+                        set "PATH=D:\Program Files\nodejs;%PATH%"
+                        if exist node_modules rmdir /s /q node_modules
+                        npm config set registry https://registry.npmmirror.com
+                        npm config set fetch-retries 5
+                        npm config set fetch-retry-mintimeout 20000
+                        npm config set fetch-retry-maxtimeout 120000
+                        call npm ci || exit /b 1
+                        call npm test || exit /b 1
+                        call npm run build || exit /b 1
                     '''
                 }
             }
