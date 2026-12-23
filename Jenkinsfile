@@ -1,0 +1,99 @@
+pipeline {
+    agent any
+
+    options {
+        // 防止两次部署同时执行
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    parameters {
+        booleanParam(
+            name: 'DEPLOY',
+            defaultValue: true,
+            description: '测试通过后是否部署到腾讯云服务器'
+        )
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                bat 'git log -1 --oneline'
+            }
+        }
+
+        stage('Backend Test') {
+            steps {
+                dir('backend') {
+                    bat '''
+                        set "JAVA_HOME=D:\\Users\\ASUS\\AppData\\Local\\Programs\\Oracle\\jdk-21.0.12.1"
+                        set "PATH=%JAVA_HOME%\\bin;%PATH%"
+                        call mvnw.cmd -B test
+                    '''
+                }
+            }
+        }
+
+        stage('Frontend Test and Build') {
+            steps {
+                dir('frontend') {
+                    bat '''
+                        set "PATH=D:\\Program Files\\nodejs;%PATH%"
+                        call npm ci
+                        call npm test
+                        call npm run build
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to Tencent Cloud') {
+            when {
+                expression { params.DEPLOY }
+            }
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'tencent-cloud-ssh',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    )
+                ]) {
+                    bat '''
+                        ssh -i "%SSH_KEY%" -o StrictHostKeyChecking=accept-new %SSH_USER%@106.53.67.252 "cd ~/order-center && git pull --ff-only origin master && mkdir -p data/uploads && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build backend frontend && docker compose -f docker-compose.prod.yml --env-file .env.prod ps"
+                    '''
+                }
+            }
+        }
+
+        stage('Health Check') {
+            when {
+                expression { params.DEPLOY }
+            }
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'tencent-cloud-ssh',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'SSH_USER'
+                    )
+                ]) {
+                    bat '''
+                        ssh -i "%SSH_KEY%" -o StrictHostKeyChecking=accept-new %SSH_USER%@106.53.67.252 "for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:8080/api/health; then exit 0; fi; sleep 2; done; exit 1"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '构建并部署成功'
+        }
+        failure {
+            echo '构建或部署失败，请查看构建日志'
+        }
+    }
+}
