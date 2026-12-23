@@ -40,7 +40,7 @@ pipeline {
             steps {
                 dir('frontend') {
                     bat '''
-                        set "PATH=D:\Program Files\nodejs;%PATH%"
+                        set "PATH=D:\\Program Files\\nodejs;%PATH%"
                         if exist node_modules rmdir /s /q node_modules
                         npm config set registry https://registry.npmmirror.com
                         npm config set fetch-retries 5
