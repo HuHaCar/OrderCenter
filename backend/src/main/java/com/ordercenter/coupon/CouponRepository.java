@@ -37,13 +37,21 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
     );
 
     /**
-     * 统计未来指定时间窗口内即将过期的可用券。
+     * 查询未来指定时间窗口内即将过期且当前已生效的可用券。
      */
-    long countByStatusAndCouponTypeAndValidToAfterAndValidToLessThanEqual(
-            CouponStatus status,
-            CouponType couponType,
-            LocalDateTime validToAfter,
-            LocalDateTime validToUntil
+    @Query("""
+            select c
+              from Coupon c
+             where c.status = :status
+               and c.validFrom <= :now
+               and c.validTo > :now
+               and c.validTo <= :until
+             order by c.validTo asc, c.id asc
+            """)
+    List<Coupon> findExpiringAvailable(
+            @Param("status") CouponStatus status,
+            @Param("now") LocalDateTime now,
+            @Param("until") LocalDateTime until
     );
 
     /**
