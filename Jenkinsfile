@@ -67,7 +67,7 @@ pipeline {
                     )
                 ]) {
                     bat '''
-                        set "DEPLOY_KEY=%TEMP%\order-center-deploy-%RANDOM%.key"
+                        set "DEPLOY_KEY=%TEMP%\\order-center-deploy-%RANDOM%.key"
                         copy /Y "%SSH_KEY%" "%DEPLOY_KEY%" >NUL
                         for /f "delims=" %%u in ('whoami') do set "CURRENT_USER=%%u"
                         icacls "%DEPLOY_KEY%" /inheritance:r /grant:r "%CURRENT_USER%:R" >NUL
@@ -93,7 +93,7 @@ pipeline {
                     )
                 ]) {
                     bat '''
-                        set "DEPLOY_KEY=%TEMP%\order-center-health-%RANDOM%.key"
+                        set "DEPLOY_KEY=%TEMP%\\order-center-health-%RANDOM%.key"
                         copy /Y "%SSH_KEY%" "%DEPLOY_KEY%" >NUL
                         for /f "delims=" %%u in ('whoami') do set "CURRENT_USER=%%u"
                         icacls "%DEPLOY_KEY%" /inheritance:r /grant:r "%CURRENT_USER%:R" >NUL
