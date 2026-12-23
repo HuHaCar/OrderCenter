@@ -67,7 +67,14 @@ pipeline {
                     )
                 ]) {
                     bat '''
-                        ssh -i "%SSH_KEY%" -o StrictHostKeyChecking=accept-new %SSH_USER%@106.53.67.252 "cd ~/order-center && git pull --ff-only origin master && mkdir -p data/uploads && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build backend frontend && docker compose -f docker-compose.prod.yml --env-file .env.prod ps"
+                        set "DEPLOY_KEY=%TEMP%\order-center-deploy-%RANDOM%.key"
+                        copy /Y "%SSH_KEY%" "%DEPLOY_KEY%" >NUL
+                        for /f "delims=" %%u in ('whoami') do set "CURRENT_USER=%%u"
+                        icacls "%DEPLOY_KEY%" /inheritance:r /grant:r "%CURRENT_USER%:R" >NUL
+                        ssh -i "%DEPLOY_KEY%" -o StrictHostKeyChecking=accept-new %SSH_USER%@106.53.67.252 "cd ~/order-center && git pull --ff-only origin master && mkdir -p data/uploads && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build backend frontend && docker compose -f docker-compose.prod.yml --env-file .env.prod ps"
+                        set "SSH_EXIT=%ERRORLEVEL%"
+                        del /Q "%DEPLOY_KEY%" >NUL 2>&1
+                        exit /b %SSH_EXIT%
                     '''
                 }
             }
@@ -86,7 +93,14 @@ pipeline {
                     )
                 ]) {
                     bat '''
-                        ssh -i "%SSH_KEY%" -o StrictHostKeyChecking=accept-new %SSH_USER%@106.53.67.252 "for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:8080/api/health; then exit 0; fi; sleep 2; done; exit 1"
+                        set "DEPLOY_KEY=%TEMP%\order-center-health-%RANDOM%.key"
+                        copy /Y "%SSH_KEY%" "%DEPLOY_KEY%" >NUL
+                        for /f "delims=" %%u in ('whoami') do set "CURRENT_USER=%%u"
+                        icacls "%DEPLOY_KEY%" /inheritance:r /grant:r "%CURRENT_USER%:R" >NUL
+                        ssh -i "%DEPLOY_KEY%" -o StrictHostKeyChecking=accept-new %SSH_USER%@106.53.67.252 "for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:8080/api/health; then exit 0; fi; sleep 2; done; exit 1"
+                        set "SSH_EXIT=%ERRORLEVEL%"
+                        del /Q "%DEPLOY_KEY%" >NUL 2>&1
+                        exit /b %SSH_EXIT%
                     '''
                 }
             }
