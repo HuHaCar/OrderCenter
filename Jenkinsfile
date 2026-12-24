@@ -71,7 +71,7 @@ pipeline {
                         copy /Y "%SSH_KEY%" "%DEPLOY_KEY%" >NUL
                         for /f "delims=" %%u in ('whoami') do set "CURRENT_USER=%%u"
                         icacls "%DEPLOY_KEY%" /inheritance:r /grant:r "%CURRENT_USER%:R" >NUL
-                        ssh -i "%DEPLOY_KEY%" -o StrictHostKeyChecking=accept-new %SSH_USER%@106.53.67.252 "cd ~/order-center && git pull --ff-only origin master && mkdir -p data/uploads && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build backend frontend && docker compose -f docker-compose.prod.yml --env-file .env.prod ps"
+                        ssh -i "%DEPLOY_KEY%" -o StrictHostKeyChecking=accept-new %SSH_USER%@106.53.67.252 "sudo -n bash -c 'cd /root/order-center && git pull --ff-only origin master && mkdir -p data/uploads && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build backend frontend && docker compose -f docker-compose.prod.yml --env-file .env.prod ps'"
                         set "SSH_EXIT=%ERRORLEVEL%"
                         del /Q "%DEPLOY_KEY%" >NUL 2>&1
                         exit /b %SSH_EXIT%
