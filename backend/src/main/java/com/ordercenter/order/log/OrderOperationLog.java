@@ -33,6 +33,9 @@ public class OrderOperationLog {
     @Column(nullable = false, length = 50)
     private String operator;
 
+    @Column(name = "trace_id", length = 64)
+    private String traceId;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -87,6 +90,14 @@ public class OrderOperationLog {
 
     public void setOperator(String operator) {
         this.operator = operator;
+    }
+
+    public String getTraceId() {
+        return traceId;
+    }
+
+    public void setTraceId(String traceId) {
+        this.traceId = traceId;
     }
 
     public LocalDateTime getCreatedAt() {

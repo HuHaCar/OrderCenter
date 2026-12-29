@@ -86,5 +86,7 @@ springdoc:
     path: /v3/api-docs
 
 logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] [%thread] %logger{36} - %msg%n"
   level:
     com.ordercenter: INFO

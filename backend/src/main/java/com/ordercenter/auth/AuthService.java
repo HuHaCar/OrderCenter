@@ -62,11 +62,15 @@ public class AuthService {
     ) {
         String username = request.username().trim();
         AppUser user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new BadCredentialsException("用户名或密码错误"));
+                .orElseThrow(() -> {
+                    log.warn("用户登录失败：账号不存在，username={}", username);
+                    return new BadCredentialsException("用户名或密码错误");
+                });
 
         String rawPassword = resolvePassword(request);
         if (!user.isEnabled()
                 || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+            log.warn("用户登录失败：密码错误或账号已停用，username={}", username);
             throw new BadCredentialsException("用户名或密码错误");
         }
 
@@ -83,6 +87,7 @@ public class AuthService {
 
         String rawRefreshToken = issueRefreshToken(session.getId(), expiresAt);
         String accessToken = jwtService.issueAccessToken(user, session.getId());
+        log.info("用户登录成功：userId={}, username={}", user.getId(), user.getUsername());
 
         return new AuthResult(
                 accessToken,

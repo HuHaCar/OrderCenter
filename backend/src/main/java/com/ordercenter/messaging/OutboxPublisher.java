@@ -3,11 +3,13 @@ package com.ordercenter.messaging;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -58,48 +60,64 @@ public class OutboxPublisher {
     }
 
     private void publish(OutboxEvent event) {
-        // 只有成功把 PENDING 改成 PROCESSING 的线程才允许发送
-        if (outboxEventRepository.claim(event.getId()) == 0) {
-            return;
+        String traceId = extractTraceId(event.getPayload());
+        if (StringUtils.hasText(traceId)) {
+            MDC.put("traceId", traceId);
         }
         try {
-            if (OutboxService.EVENT_FILE_UPLOAD_COMPLETED.equals(event.getEventType())) {
-                FileUploadEventMessage message = objectMapper.readValue(
-                        event.getPayload(),
-                        FileUploadEventMessage.class
-                );
-                rabbitTemplate.convertAndSend(
-                        RabbitConfig.FILE_EXCHANGE,
-                        RabbitConfig.FILE_UPLOADED_ROUTING_KEY,
-                        message
-                );
-            } else {
-                OrderEventMessage message = objectMapper.readValue(
-                        event.getPayload(),
-                        OrderEventMessage.class
-                );
-                rabbitTemplate.convertAndSend(
-                        RabbitConfig.ORDER_EXCHANGE,
-                        routingKey(event.getEventType()),
-                        message
-                );
+            // 只有成功把 PENDING 改成 PROCESSING 的线程才允许发送
+            if (outboxEventRepository.claim(event.getId()) == 0) {
+                return;
             }
-            event.setStatus("PUBLISHED");
-            event.setPublishedAt(LocalDateTime.now());
-            outboxEventRepository.save(event);
+            try {
+                if (OutboxService.EVENT_FILE_UPLOAD_COMPLETED.equals(event.getEventType())) {
+                    FileUploadEventMessage message = objectMapper.readValue(
+                            event.getPayload(),
+                            FileUploadEventMessage.class
+                    );
+                    rabbitTemplate.convertAndSend(
+                            RabbitConfig.FILE_EXCHANGE,
+                            RabbitConfig.FILE_UPLOADED_ROUTING_KEY,
+                            message
+                    );
+                } else {
+                    OrderEventMessage message = objectMapper.readValue(
+                            event.getPayload(),
+                            OrderEventMessage.class
+                    );
+                    rabbitTemplate.convertAndSend(
+                            RabbitConfig.ORDER_EXCHANGE,
+                            routingKey(event.getEventType()),
+                            message
+                    );
+                }
+                event.setStatus("PUBLISHED");
+                event.setPublishedAt(LocalDateTime.now());
+                outboxEventRepository.save(event);
+            } catch (Exception exception) {
+                int retryCount = event.getRetryCount() + 1;
+                event.setRetryCount(retryCount);
+                event.setNextRetryAt(LocalDateTime.now().plusSeconds(Math.min(60, retryCount * 2L)));
+                if (retryCount >= MAX_RETRY) {
+                    event.setStatus("FAILED");
+                } else {
+                    // claim 后状态是 PROCESSING，失败时恢复为 PENDING 等待重试
+                    event.setStatus("PENDING");
+                }
+                outboxEventRepository.save(event);
+                log.warn("Outbox 事件发布失败，eventId={}, retry={}",
+                        event.getEventId(), retryCount, exception);
+            }
+        } finally {
+            MDC.remove("traceId");
+        }
+    }
+
+    private String extractTraceId(String payload) {
+        try {
+            return objectMapper.readTree(payload).path("traceId").asText(null);
         } catch (Exception exception) {
-            int retryCount = event.getRetryCount() + 1;
-            event.setRetryCount(retryCount);
-            event.setNextRetryAt(LocalDateTime.now().plusSeconds(Math.min(60, retryCount * 2L)));
-            if (retryCount >= MAX_RETRY) {
-                event.setStatus("FAILED");
-            } else {
-                // claim 后状态是 PROCESSING，失败时恢复为 PENDING 等待重试
-                event.setStatus("PENDING");
-            }
-            outboxEventRepository.save(event);
-            log.warn("Outbox 事件发布失败，eventId={}, retry={}",
-                    event.getEventId(), retryCount, exception);
+            return null;
         }
     }
 
