@@ -11,6 +11,7 @@ public record OrderEventMessage(
         Long orderId,
         String orderNo,
         Long couponId,
-        LocalDateTime occurredAt
+        LocalDateTime occurredAt,
+        String traceId
 ) {
 }

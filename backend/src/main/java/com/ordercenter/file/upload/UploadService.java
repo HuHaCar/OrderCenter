@@ -8,6 +8,7 @@ import com.ordercenter.file.upload.dto.UploadSessionResponse;
 import com.ordercenter.messaging.OutboxService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -24,6 +25,7 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -219,6 +221,8 @@ public class UploadService {
         session.setStatus(UploadSessionStatus.COMPLETED);
         session.setUploadedChunks(session.getTotalChunks());
         uploadSessionRepository.save(session);
+        log.info("文件上传完成：fileId={}, originalName={}, size={}",
+                asset.getId(), asset.getOriginalName(), asset.getFileSize());
         // 文件与本地上传会话都已成功，写 Outbox 供通知消费者生成站内信
         outboxService.recordFileUploadCompleted(asset, uploadId, session.getUserId());
         uploadChunkRepository.deleteByUploadId(uploadId);
@@ -240,16 +244,24 @@ public class UploadService {
     @Scheduled(fixedDelayString = "${app.file.upload-cleanup-interval-ms:3600000}")
     @Transactional
     public void cleanupExpiredSessions() {
-        List<UploadSession> expired = uploadSessionRepository
-                .findByStatusAndExpiresAtBefore(
-                        UploadSessionStatus.UPLOADING,
-                        LocalDateTime.now()
+        String traceId = "job-upload-cleanup-" + LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                + "-" + UUID.randomUUID().toString().substring(0, 8);
+        MDC.put("traceId", traceId);
+        try {
+            List<UploadSession> expired = uploadSessionRepository
+                    .findByStatusAndExpiresAtBefore(
+                            UploadSessionStatus.UPLOADING,
+                            LocalDateTime.now()
+                    );
+            // 每个过期会话独立清理，交给文件清理线程池并行处理
+            for (UploadSession session : expired) {
+                fileCleanupExecutor.execute(
+                        () -> uploadCleanupWorker.cleanupExpiredSession(session.getUploadId())
                 );
-        // 每个过期会话独立清理，交给文件清理线程池并行处理
-        for (UploadSession session : expired) {
-            fileCleanupExecutor.execute(
-                    () -> uploadCleanupWorker.cleanupExpiredSession(session.getUploadId())
-            );
+            }
+        } finally {
+            MDC.remove("traceId");
         }
     }
 

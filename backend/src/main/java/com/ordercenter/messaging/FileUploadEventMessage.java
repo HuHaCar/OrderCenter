@@ -10,6 +10,7 @@ public record FileUploadEventMessage(
         String fileName,
         long fileSize,
         Long uploadedBy,
-        LocalDateTime occurredAt
+        LocalDateTime occurredAt,
+        String traceId
 ) {
 }

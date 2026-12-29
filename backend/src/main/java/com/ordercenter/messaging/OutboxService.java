@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ordercenter.file.FileAsset;
 import com.ordercenter.order.Order;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -63,7 +64,8 @@ public class OutboxService {
                 asset.getOriginalName(),
                 asset.getFileSize(),
                 uploadedBy,
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                MDC.get("traceId")
         );
 
         OutboxEvent event = new OutboxEvent();
@@ -84,7 +86,8 @@ public class OutboxService {
                 orderId,
                 orderNo,
                 couponId,
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                MDC.get("traceId")
         );
 
         OutboxEvent event = new OutboxEvent();
